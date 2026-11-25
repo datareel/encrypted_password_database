@@ -163,6 +163,12 @@ gxString output_file;           // --output-file
 gxString show_record_name;      // --show-record
 int db_info = 0;                // --db-info
 int rebuild_index = 0;          // 10/27/2026: --rebuild-index
+int create_db = 0;              // 11/24/2026: --create-db[=database name]
+gxString create_db_name;
+gxList<gxString> created_files; // The databases this run created
+gxList<gxString> column_name_args; // 11/24/2026: --column-name=field:name
+int reset_column_names = 0;     // --default-column-names
+int list_columns = 0;           // --list-columns
 int export_db = 0;              // --export[=csv|json]
 int export_json = 0;
 int import_db = 0;              // --import
@@ -195,6 +201,7 @@ int check_if_file_exists(char *fname);
 void set_delimiter_arg(const gxString &equal_arg, char &delimiter_char);
 int KeyManagementOps(const gxString &fname, MemoryBuffer &file_key, int is_v2);
 int ExtraOps(const gxString &fname, MemoryBuffer &file_key, int is_v2);
+int CreateDatabase(gxString &fname, const MemoryBuffer &secret); // 11/24/2026
 int WillWrite(const gxString &fname);
 struct EPDBWriterLockHold { // 11/17/2026: Releases the writer lock at the end of one file's operations
   gxString file;            // Set when the lock is held
@@ -225,7 +232,7 @@ void LogEvent(const gxString &fname, const char *action, const gxString &slot, c
 // keep deriving the same keys for existing databases.
 static const char *epdb_utf8_options[] = {
   "add-record", "update-record", "delete-record", "show-record",
-  "db-find-key", "db-find-all-key", "get-field", "field", 0
+  "db-find-key", "db-find-all-key", "get-field", "field", "column-name", "create-db", 0
 };
 
 static int epdb_is_utf8_option(const char *a)
@@ -490,6 +497,47 @@ int main(int argc, char **argv)
     return ExitProgram(FC_EXIT_USAGE);
   }
 
+  // 11/24/2026: --create-db makes a database with a password or a key
+  // file. A password typed at the terminal is asked twice.
+  if(create_db) {
+    int card_or_rsa = use_private_rsa_key;
+#ifdef __ENABLE_SMART_CARD__
+    if(use_smartcard) card_or_rsa = 1;
+#endif
+    if(card_or_rsa) {
+      cerr << "ERROR: --create-db needs --password or --key. Add RSA and smart card users after it, "
+	   << "with --add-rsa-key or --add-smartcard-cert in the same command or later" << "\n" << flush;
+      return ExitProgram(FC_EXIT_USAGE);
+    }
+    if(!use_key_file) {
+      use_password = 1;
+      if(password.is_null()) {
+	if(non_interactive || !ConsoleIsInteractive()) {
+	  cerr << "ERROR: Give the new database password with --password-fd or --password-file (--non-interactive)" << "\n" << flush;
+	  return ExitProgram(FC_EXIT_USAGE);
+	}
+	gxString again;
+	cerr << "New database password: " << flush;
+	int ok = consoleGetString(password, 1);
+	cerr << "\n" << "Retype the password: " << flush;
+	ok = ok && consoleGetString(again, 1);
+	cerr << "\n" << flush;
+	if(!ok || password != again) {
+	  SecureWipe(again);
+	  password.Clear(1);
+	  cerr << "ERROR: The passwords do not match" << "\n" << flush;
+	  return ExitProgram(FC_EXIT_USAGE);
+	}
+	SecureWipe(again);
+      }
+      if(password.length() < 8) {
+	password.Clear(1);
+	cerr << "ERROR: The database password must be at least 8 characters" << "\n" << flush;
+	return ExitProgram(FC_EXIT_USAGE);
+      }
+    }
+  }
+
   if(use_key_file) {
     if(clientcfg->verbose_mode) cerr << "Using key file for decryption" << "\n" << flush;
     aes_file_decrypt_secret.Clear(1);
@@ -628,6 +676,17 @@ int main(int argc, char **argv)
     aes_file_decrypt_secret.Clear(1);
     aes_file_decrypt_secret.Cat(password.GetSPtr(), password.length());
     DBStringConfig::crypt_key = aes_file_decrypt_secret;
+  }
+
+  if(create_db) { // 11/24/2026: Make the new databases, then run the other operations on them
+    for(gxListNode<gxString> *c = file_list.GetHead(); c; c = c->next) {
+      if(CreateDatabase(c->data, aes_file_decrypt_secret) != 0) {
+	SetExit(FC_EXIT_IO);
+	return ExitProgram(1);
+      }
+      created_files.Add(c->data);
+      num_operations++;
+    }
   }
 
   while(ptr) {
@@ -1270,6 +1329,11 @@ void HelpMessage()
   cout << "          --get-field=record:field (Write only the value of one field, for scripts, never logged)" << "\n" << flush;
   cout << "          --db-info (Format, records, users, key generation, logging and self-destruct settings)" << "\n" << flush;
   cout << "          --rebuild-index (Rebuild the index file from the records, the old one is kept as a backup)" << "\n" << flush;
+  cout << "          --create-db[=name] (Make a new database, unlocked with --password or --key, name defaults to the file name)" << "\n" << flush;
+  cout << "          --column-name=field:name (Name a column, field is 1 to 8, a field name or the current name," << "\n" << flush;
+  cout << "                 an empty name is the default; with --create-db or on an existing database, repeat for more)" << "\n" << flush;
+  cout << "          --default-column-names (Use the default column names again)" << "\n" << flush;
+  cout << "          --list-columns (List the column names of the database)" << "\n" << flush;
   cout << "          --export[=csv|json] (Write every record, CSV as the GUI writes it, to stdout or --output-file)" << "\n" << flush;
   cout << "          --import (Add the JSON or CSV records read from stdin, --record-fd or --record-file, all or nothing)" << "\n" << flush;
   cout << "          --merge-from=other.ehd (Add the records of another database, all or nothing)" << "\n" << flush;
@@ -1975,6 +2039,27 @@ int ProcessDashDashArg(gxString &arg)
     rebuild_index = 1;
     has_valid_args = 1;
   }
+  if(arg == "create-db") { // 11/24/2026
+    create_db = 1;
+    create_db_name = equal_arg;
+    has_valid_args = 1;
+  }
+  if(arg == "column-name") { // 11/24/2026
+    if(equal_arg.Find(":") <= 0) {
+      cerr << "ERROR: --column-name needs field:name, for example --column-name=\"notes:Comments\"" << "\n" << flush;
+      return 0;
+    }
+    column_name_args.Add(equal_arg);
+    has_valid_args = 1;
+  }
+  if(arg == "default-column-names") { // 11/24/2026
+    reset_column_names = 1;
+    has_valid_args = 1;
+  }
+  if(arg == "list-columns") { // 11/24/2026
+    list_columns = 1;
+    has_valid_args = 1;
+  }
   if(arg == "export") {
     gxString f = equal_arg;
     f.ToLower();
@@ -2375,6 +2460,7 @@ int WillWrite(const gxString &fname)
 {
   if(record_op || remove_user || rekey || upgrade_db || reseal_db || add_rsa_key || import_db || rebuild_index ||
      !merge_from.is_null() || access_log_in_file >= 0 || self_destruct >= 0 || self_destruct_attempts) return 1;
+  if(column_name_args.GetHead() || reset_column_names) return 1; // 11/24/2026
 #ifdef __ENABLE_SMART_CARD__
   if(add_smart_card) return 1;
 #endif
@@ -3297,11 +3383,257 @@ static int RebuildIndex(const gxString &fname, MemoryBuffer &file_key)
   return 0;
 }
 
+// ----------------------------------------------------------- //
+// 11/24/2026: New databases and column names
+// ----------------------------------------------------------- //
+static gxString DefaultColumnName(int i)
+{
+  static gxDatabaseParms *def = 0;
+  if(!def) def = new gxDatabaseParms;
+  return def->dbgrid_labels[i];
+}
+
+static int ColumnNumber(const gxString &field, gxDatabaseConfig *cfg)
+// A field number 1 to 8, a field name (title, password, ...), field1 to
+// field8 or the current column name. Returns -1 if not found.
+{
+  gxString f = field;
+  f.TrimLeadingSpaces(); f.TrimTrailingSpaces();
+  if(f.length() == 1 && f[0] >= '1' && f[0] <= '0' + NumDataMembers) return f[0] - '1';
+  return EPDBFieldIndex(f, cfg);
+}
+
+static int ApplyColumnNameArgs(gxString names[NumDataMembers], gxDatabaseConfig *cfg)
+// --default-column-names and each --column-name=field:name. An empty
+// name is the default name. Returns 0 if successful.
+{
+  if(reset_column_names) {
+    for(int i = 0; i < NumDataMembers; i++) names[i] = DefaultColumnName(i);
+  }
+  for(gxListNode<gxString> *p = column_name_args.GetHead(); p; p = p->next) {
+    gxString field = p->data, name;
+    int colon = field.Find(":");
+    name = field.c_str() + colon + 1;
+    field.DeleteAt(colon, field.length() - colon);
+    name.TrimLeadingSpaces(); name.TrimTrailingSpaces();
+    int i = ColumnNumber(field, cfg);
+    if(i < 0) {
+      cerr << "ERROR: --column-name: no field " << field.c_str() << ", use 1 to " << NumDataMembers
+	   << ", a field name (title, username, password, previous-password, security-questions, "
+	   << "account-information, website-link, notes) or the current column name" << "\n" << flush;
+      return -1;
+    }
+    if(name.length() >= (DBStringLength / 2)) {
+      cerr << "ERROR: --column-name: the name for field " << (i+1) << " is too long" << "\n" << flush;
+      return -1;
+    }
+    names[i] = name.is_null() ? DefaultColumnName(i) : name;
+  }
+  return 0;
+}
+
+static void ReadColumnNames(gxDatabaseConfig &cfg, const MemoryBuffer &file_key, gxString names[NumDataMembers])
+// The stored names, or the default name where none is stored
+{
+  MemoryBuffer saved = DBStringConfig::crypt_key;
+  DBStringConfig::crypt_key = file_key;
+  for(int i = 0; i < NumDataMembers; i++) {
+    char sbuf[DBStringLength];
+    memset(sbuf, 0, sizeof(sbuf));
+    char *col = cfg.GetColName(i, sbuf);
+    names[i] = (col && *col && !(col[0] == ' ' && col[1] == 0)) ? gxString(col) : DefaultColumnName(i);
+  }
+  DBStringConfig::crypt_key = saved;
+  saved.Clear(1);
+}
+
+static void PrintColumnNames(const gxString &fname, gxString names[NumDataMembers])
+{
+  if(json_output) {
+    cout << "{\"file\": " << FC_json_string(fname).c_str() << ", \"columns\": [";
+    for(int i = 0; i < NumDataMembers; i++) {
+      cout << (i ? ", " : "") << "{\"number\": " << (i+1) << ", \"field\": \"" << epdb_field_names[i]
+	   << "\", \"name\": " << FC_json_string(names[i]).c_str() << "}";
+    }
+    cout << "]}" << "\n" << flush;
+    return;
+  }
+  cout << "Column names of " << fname.c_str() << ":" << "\n";
+  for(int i = 0; i < NumDataMembers; i++) {
+    cout << "  " << (i+1) << " " << epdb_field_names[i] << ": " << names[i].c_str() << "\n";
+  }
+  cout << flush;
+}
+
+int CreateDatabase(gxString &fname, const MemoryBuffer &secret)
+// --create-db: a new v2 database, as the GUI makes one, with a password
+// or key file and the column names given. fname gets the .ehd name.
+// Returns 0 if successful.
+{
+  gxString dfile = ReplaceFileExtension(fname, ".ehd");
+  gxString ifile = ReplaceFileExtension(fname, ".ehx");
+  if(futils_exists(dfile.c_str()) || futils_exists(ifile.c_str())) {
+    cerr << "ERROR: " << dfile.c_str() << " or " << ifile.c_str() << " already exists, --create-db never changes an existing database" << "\n" << flush;
+    return -1;
+  }
+  gxString names[NumDataMembers];
+  for(int i = 0; i < NumDataMembers; i++) names[i] = DefaultColumnName(i);
+  if(ApplyColumnNameArgs(names, 0) != 0) return -1;
+  gxString dbname = create_db_name;
+  if(dbname.is_null()) { // The file name without its folder and extension
+    dbname = dfile;
+    int slash = dbname.FindLast("/");
+#if defined (__WIN32__)
+    int bslash = dbname.FindLast("\\");
+    if(bslash > slash) slash = bslash;
+#endif
+    if(slash >= 0) dbname.DeleteAt(0, slash + 1);
+    dbname.DeleteAt(dbname.length() - 4, 4);
+  }
+
+  gxString err;
+  POD *pod = EPDBOpenPOD(dfile, ifile, gxDBASE_READWRITE, err);
+  if(!pod) {
+    cerr << "ERROR: Cannot create " << dfile.c_str() << ": " << err.c_str() << "\n" << flush;
+    return -1;
+  }
+  chmod(dfile.c_str(), 0600); // Only the user can read the database
+  chmod(ifile.c_str(), 0600);
+  int rv = 0;
+  gxDatabase *f = pod->OpenDataFile();
+  FAU_t static_size = (FAU_t)(DB_CONFIG_STATIC_AREA_SIZE + DB_AUTH_STATIC_AREA_SIZE);
+  unsigned char *static_data = new unsigned char[static_size];
+  AES_fillrand(static_data, (unsigned)static_size);
+  if(f->Write(static_data, static_size, f->FileHeaderSize()) != gxDBASE_NO_ERROR) {
+    err << clear << "Cannot write the static data area";
+    rv = -1;
+  }
+  delete[] static_data;
+  MemoryBuffer keyset;
+  if(rv == 0 && EPDBInitV2(f, secret, keyset, err) != 0) rv = -1;
+  if(rv == 0) {
+    MemoryBuffer saved = DBStringConfig::crypt_key;
+    DBStringConfig::crypt_key = keyset;
+    gxDatabaseConfig cfg;
+    cfg.SetDatabaseName(dbname.c_str());
+    cfg.SetPrintDocName(dbname.c_str());
+    for(int i = 0; i < NumDataMembers; i++) cfg.SetColName(i, names[i].c_str());
+    if(!cfg.WriteConfig(f)) {
+      err << clear << "Cannot write the database config";
+      rv = -1;
+    }
+    DBStringConfig::crypt_key = saved;
+    saved.Clear(1);
+  }
+  if(rv == 0) {
+    pod->Flush();
+    if(EPDBSeal(f, keyset, err) != 0) rv = -1;
+  }
+  keyset.Clear(1);
+  delete pod;
+  if(rv != 0) {
+    cerr << "ERROR: Cannot create " << dfile.c_str() << ": " << err.c_str() << "\n" << flush;
+    futils_remove(dfile.c_str());
+    futils_remove(ifile.c_str());
+    return -1;
+  }
+  fname = dfile;
+  NOTE << "Created the database " << dfile.c_str() << " (" << dbname.c_str() << "), unlocked with "
+       << (use_key_file ? "the key file" : "the password") << "\n" << flush;
+  return 0;
+}
+
+static int WasCreated(const gxString &fname)
+{
+  for(gxListNode<gxString> *p = created_files.GetHead(); p; p = p->next) if(p->data == fname) return 1;
+  return 0;
+}
+
+static int ColumnOps(const gxString &fname, MemoryBuffer &file_key)
+// --column-name, --default-column-names and --list-columns on an open
+// database. Returns the number of operations, or -1 if one failed.
+{
+  int n = 0;
+  int change = (column_name_args.GetHead() || reset_column_names) && !WasCreated(fname);
+  if(!change && !list_columns) return 0;
+  gxString err, names[NumDataMembers];
+  if(change) {
+    n++;
+    if(dry_run) {
+      cerr << "ERROR: --dry-run is not used with --column-name, the names are changed in one save" << "\n" << flush;
+      return -1;
+    }
+    gxDatabase *f = OpenEPDB(fname.c_str(), err, gxDBASE_READWRITE);
+    if(!f) {
+      cerr << "ERROR: " << err.c_str() << "\n" << flush;
+      return -1;
+    }
+    int rv = 0;
+    {
+      EPDBSave save(f); // One crash-safe save
+      gxDatabaseConfig cfg;
+      if(!cfg.ReadConfig(f)) {
+	err << clear << "Cannot read the database config";
+	rv = -1;
+      }
+      if(rv == 0) {
+	ReadColumnNames(cfg, file_key, names);
+	MemoryBuffer saved = DBStringConfig::crypt_key;
+	DBStringConfig::crypt_key = file_key;
+	if(ApplyColumnNameArgs(names, &cfg) != 0) rv = -2;
+	if(rv == 0) {
+	  for(int i = 0; i < NumDataMembers; i++) cfg.SetColName(i, names[i].c_str());
+	  if(!cfg.WriteConfig(f)) {
+	    err << clear << "Cannot write the database config";
+	    rv = -1;
+	  }
+	}
+	DBStringConfig::crypt_key = saved;
+	saved.Clear(1);
+      }
+      if(rv == 0 && EPDBIsKeyset(file_key) && EPDBSeal(f, file_key, err) != 0) rv = -1;
+      if(save.End() != 0 && rv == 0) {
+	err << clear << EPDBJournalLastError();
+	rv = -1;
+      }
+    }
+    CloseEPDB(f);
+    if(rv == 0 && FC_fsync_file(fname.c_str()) != 0) {
+      err << clear << "Cannot flush " << fname.c_str();
+      rv = -1;
+    }
+    LogEvent(fname, "column-names", AuthSlotName(), gxString(), rv == 0, rv == 0 ? "changed" : "not changed", rv == 0 ? &file_key : 0);
+    if(rv != 0) {
+      if(rv == -1) cerr << "ERROR: " << err.c_str() << ", the column names were not changed" << "\n" << flush;
+      SetExit(rv == -2 ? FC_EXIT_USAGE : FC_EXIT_IO);
+      return -1;
+    }
+    NOTE << "Changed the column names of " << fname.c_str() << "\n" << flush;
+  }
+  if(list_columns) {
+    n++;
+    gxDatabaseConfig cfg;
+    if(!ReadConfig(fname, file_key, cfg)) {
+      cerr << "ERROR: Cannot read the database config of " << fname.c_str() << "\n" << flush;
+      SetExit(FC_EXIT_IO);
+      return -1;
+    }
+    ReadColumnNames(cfg, file_key, names);
+    PrintColumnNames(fname, names);
+  }
+  return n;
+}
+
 int ExtraOps(const gxString &fname, MemoryBuffer &file_key, int is_v2)
 // The GUI features available from the command line. Returns the number
 // of operations, or -1 if one failed.
 {
   int n = 0;
+  {
+    int c = ColumnOps(fname, file_key); // 11/24/2026
+    if(c < 0) return -1;
+    n += c;
+  }
   if(rebuild_index) { // 10/27/2026: First, so the other operations use the new index
     n++;
     if(RebuildIndex(fname, file_key) != 0) return -1;

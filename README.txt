@@ -32,6 +32,25 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   script file and the document folder (also in the settings file).
   Other environment variables ($NAME, ${NAME}, %NAME% on Windows) are
   expanded too.
+* Custom column names. The GUI's New Database dialog has a Custom
+  column names section for the names shown for the eight fields (a
+  column of an open database is still renamed with a right click on
+  its label). The command line tool can now create a database and name
+  its columns:
+    epdb_auth_tool --password-file=pw.txt --create-db="Team logins" \
+      --column-name="notes:Comments" --column-name=7:URL team.ehd
+    epdb_auth_tool --password-file=pw.txt --column-name="Comments:Notes" team.ehd
+    epdb_auth_tool --password-file=pw.txt --list-columns team.ehd
+  --create-db makes a v2 database unlocked with --password or --key
+  (add RSA and smart card users with --add-rsa-key or
+  --add-smartcard-cert, in the same command or later). --column-name
+  takes the field number 1 to 8, the field name (title, username,
+  password, previous-password, security-questions, account-information,
+  website-link, notes) or the current column name. --default-column-names
+  restores the default names. The fields keep their meaning (the
+  password columns stay masked), and --get-field, record input and
+  import still accept the standard field names as well as the custom
+  ones.
 * Bug fixes and security updates found while upgrading installations to
   2026.107 go into this release.
 

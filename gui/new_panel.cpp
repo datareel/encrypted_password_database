@@ -169,6 +169,25 @@ NewDatabasePanel::NewDatabasePanel(wxWindow *parent)
   sc_picker->Bind(EPDB_EVT_CARD_CHANGED, [this](wxCommandEvent &) { UpdateState(); });
 #endif
 
+  // 11/24/2026: The column names, the default names unless changed here.
+  // The fields keep their meaning: the password columns stay masked.
+  top->Add(new wxStaticLine(sw), 0, wxEXPAND | wxTOP, FromDIP(12));
+  columns_panel = EPDBSection(sw, top, columns_check, "Custom column names", "edit",
+			      "The names shown for the fields, they can be changed later");
+  wxFlexGridSizer *cg = new wxFlexGridSizer(2, gap, FromDIP(8));
+  cg->AddGrowableCol(1, 1);
+  {
+    gxDatabaseParms def_parms;
+    for(int i = 0; i < NumDataMembers; i++) {
+      wxString label = wxString::Format("%d. %s", i + 1, wxString::FromUTF8(def_parms.dbgrid_labels[i].c_str()));
+      cg->Add(new wxStaticText(columns_panel, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+      column_inputs[i] = new wxTextCtrl(columns_panel, wxID_ANY, wxString::FromUTF8(def_parms.dbgrid_labels[i].c_str()));
+      column_inputs[i]->SetMaxLength(DBStringLength / 2 - 1);
+      cg->Add(column_inputs[i], 1, wxEXPAND);
+    }
+  }
+  columns_panel->SetSizer(cg);
+
   sw->SetSizer(top);
   outer->Add(sw, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
 
@@ -235,6 +254,7 @@ void NewDatabasePanel::UpdateState()
   password_panel->Enable(pw);
   key_panel->Enable(key_check->GetValue());
   rsa_panel->Enable(rsa_check->GetValue());
+  columns_panel->Enable(columns_check->GetValue()); // 11/24/2026
 #ifdef __ENABLE_SMART_CARD__
   sc_panel->Enable(sc_check->GetValue());
   if(sc_check->GetValue() && sc_picker->NumCards() == 0 && IsShown()) {
@@ -276,6 +296,11 @@ void NewDatabasePanel::OnChange(wxCommandEvent &event)
 void NewDatabasePanel::ShowPanel()
 {
   name_input->Clear();
+  { // 11/24/2026: Each new database starts with the default column names
+    gxDatabaseParms def_parms;
+    columns_check->SetValue(false);
+    for(int i = 0; i < NumDataMembers; i++) column_inputs[i]->ChangeValue(wxString::FromUTF8(def_parms.dbgrid_labels[i].c_str()));
+  }
   password_input->Clear();
   confirm_password_input->Clear();
   message->SetLabel("");
@@ -569,6 +594,16 @@ int NewDatabasePanel::TestInput()
   if(pw) {
     use_password = 1;
     if(!CheckPassword()) return 0;
+  }
+
+  // 11/24/2026: The column names, an empty name is the default name
+  {
+    gxDatabaseParms def_parms;
+    for(int i = 0; i < NumDataMembers; i++) {
+      wxString n = columns_check->GetValue() ? column_inputs[i]->GetValue() : wxString();
+      n.Trim().Trim(false);
+      column_names[i] = n.IsEmpty() ? def_parms.dbgrid_labels[i] : gxString((const char *)n.utf8_str());
+    }
   }
 
   is_ok = 1;

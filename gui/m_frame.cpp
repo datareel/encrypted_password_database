@@ -1717,6 +1717,8 @@ void MainFrame::OnNew(wxCommandEvent& event)
 
     subframe->DBParms()->crypt_key = progcfg->global_dbparms.crypt_key;
     EPDBUseDocument use_doc(subframe); // 11/23/2026: The active database until the open is done
+    // 11/24/2026: The column names chosen in the New Database dialog
+    for(int i = 0; i < NumDataMembers; i++) subframe->DBParms()->dbgrid_labels[i] = new_db_panel->column_names[i];
     subframe->DBParms()->pod = OpenDatabase(subframe, dbname, 
 					    subframe->DBParms()->pod,
 					    subframe->DBParms()->db_config,
@@ -1774,6 +1776,9 @@ void MainFrame::OnNew(wxCommandEvent& event)
     }
 #endif // __ENABLE_SMART_CARD__
     
+    // 11/24/2026: The grid was made before the database, show its column names
+    grid_frame->MakeGridColLabels();
+    subframe->UpdateColumnLabels();
     subframe->Show(TRUE);
   }
 

@@ -87,6 +87,9 @@ public: // Control objects
   SmartCardPicker *sc_picker;
   wxTextCtrl *sc_username_input;
 #endif // __ENABLE_SMART_CARD__
+  wxCheckBox *columns_check;  // 11/24/2026: The database's own column names
+  wxPanel *columns_panel;
+  wxTextCtrl *column_inputs[NumDataMembers];
   wxStaticText *summary;
   wxStaticText *message;
 
@@ -97,6 +100,7 @@ public:
   int use_key;
   int use_password;
   int use_rsa_key;
+  gxString column_names[NumDataMembers]; // 11/24/2026: Set by TestInput()
   gxString rsa_key_username;
   char public_key[RSA_max_keybuf_len];
   unsigned public_key_len = 0;

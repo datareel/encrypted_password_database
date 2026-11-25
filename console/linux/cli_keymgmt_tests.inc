@@ -453,3 +453,38 @@ for i in 1 2 3; do printf 'username=a%d\n' $i | ${TOOL} ${A} --add-record=Ascii$
 sum_before=$(cat kascii.ehd kascii.ehx | sha256sum)
 ${TOOL} ${A} --db-info kascii.ehd 2>>${logFILE} | grep -q "Index order: OK" && [ "$(cat kascii.ehd kascii.ehx | sha256sum)" = "${sum_before}" ] && ! ls kascii.ehx.backup-* >/dev/null 2>&1
 check $? "an ASCII database: index order OK, --db-info changes nothing"
+
+# 11/24/2026: --create-db and column names
+rm -f kcol.ehd kcol.ehx kkey.ehd kkey.ehx
+${TOOL} ${A} --create-db="Column Test" --column-name="notes:Comments" --column-name=2:Login kcol.ehd >>${logFILE} 2>&1
+[ $? -eq 0 ] && [ "$(stat -c %a kcol.ehd)" = "600" ] && ${TOOL} --check-version kcol.ehd >>${logFILE} 2>&1
+check $? "--create-db makes a v2 database only the user can read"
+${TOOL} ${A} --list-columns --json kcol.ehd 2>>${logFILE} | python3 -I -c "
+import json,sys
+c = [x['name'] for x in json.load(sys.stdin)['columns']]
+sys.exit(0 if c == ['Title','Login','Password','Previous Password','Security Questions','Account Information','Website Link','Comments'] else 1)"
+check $? "--create-db with --column-name stores the column names"
+${TOOL} ${A} --create-db kcol.ehd >>${logFILE} 2>&1
+[ $? -ne 0 ]
+check $? "--create-db never changes an existing database"
+${TOOL} ${A} --column-name="Comments:Notes 2" --column-name="website-link:URL" kcol.ehd >>${logFILE} 2>&1 && \
+  ${TOOL} ${A} --list-columns kcol.ehd 2>>${logFILE} | grep -q "8 notes: Notes 2" && \
+  ${TOOL} ${A} --list-columns kcol.ehd 2>>${logFILE} | grep -q "7 website-link: URL" && \
+  ${TOOL} ${A} --db-info kcol.ehd >>${logFILE} 2>&1
+check $? "--column-name renames columns of an existing database by current name or field name, the database still verifies"
+printf 'login=bob\npassword=pw\n' | ${TOOL} ${A} --add-record=Rec1 kcol.ehd >>${logFILE} 2>&1 && \
+  [ "$(${TOOL} ${A} --get-field=Rec1:username kcol.ehd 2>>${logFILE})" = "bob" ]
+check $? "records use the custom names and the standard field names"
+${TOOL} ${A} --column-name="nosuch:x" kcol.ehd >>${logFILE} 2>&1
+[ $? -ne 0 ] && ${TOOL} ${A} --list-columns kcol.ehd 2>>${logFILE} | grep -q "8 notes: Notes 2"
+check $? "--column-name with an unknown field fails and changes nothing"
+${TOOL} ${A} --default-column-names --list-columns kcol.ehd 2>>${logFILE} | grep -q "2 username: Username"
+check $? "--default-column-names restores the default names"
+head -c 64 /dev/urandom > kkey.key; chmod 600 kkey.key
+${TOOL} --key=kkey.key --non-interactive --create-db kkey.ehd >>${logFILE} 2>&1 && \
+  ${TOOL} --key=kkey.key --non-interactive --list-columns kkey.ehd 2>>${logFILE} | grep -q "1 title: Title"
+check $? "--create-db with a key file"
+printf 'short\n' > kshort.txt; chmod 600 kshort.txt
+${TOOL} --password-file=kshort.txt --non-interactive --create-db kshort.ehd >>${logFILE} 2>&1
+[ $? -ne 0 ] && [ ! -f kshort.ehd ]
+check $? "--create-db refuses a password shorter than 8 characters"
