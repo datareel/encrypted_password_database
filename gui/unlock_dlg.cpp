@@ -292,7 +292,7 @@ int UnlockDialog::ShowPanel(gxString &fname, const wxString &start_file)
 void UnlockDialog::LoadFileSettings()
 // Selects the method last used for this file and fills in its names
 {
-  wxString path = file_input->GetValue();
+  wxString path = EPDBExpandPath(file_input->GetValue());
   EPDBRecentFile r;
   int m = method;
   if(!path.IsEmpty() && EPDBRecentFind(path, r)) {
@@ -327,7 +327,7 @@ void UnlockDialog::SelectMethod(int m)
     // Hints for choosing the card: the card users of this database and
     // the card used the last time, see EPDBChooseCard()
     EPDBCardHints hints;
-    wxString path = file_input->GetValue();
+    wxString path = EPDBExpandPath(file_input->GetValue());
     EPDBRecentFile r;
     int have_recent = EPDBRecentFind(path, r) && r.method == "smartcard";
     hints.saved_slot = have_recent ? std::string(r.slot.utf8_str()) : std::string(progcfg->SC_slot.c_str());
@@ -339,7 +339,7 @@ void UnlockDialog::SelectMethod(int m)
       // One card user: use that name
       if(hints.users.size() == 1 && !have_recent) sc_username_input->ChangeValue(wxString::FromUTF8(hints.users[0].username.c_str()));
     }
-    sc_picker->SetModulePath(sc_module_input->GetValue());
+    sc_picker->SetModulePath(EPDBExpandPath(sc_module_input->GetValue()));
     sc_picker->SetHints(hints);
     sc_picker->Rescan(1);
     sc_picker->StartPolling();
@@ -360,7 +360,7 @@ void UnlockDialog::SelectMethod(int m)
     // 10/27/2026: The first empty field, the passphrase when the names
     // are remembered, so typing does not replace the selected key path
     if(rsa_username_input->GetValue().IsEmpty()) rsa_username_input->SetFocus();
-    else if(rsa_key_input->GetValue().IsEmpty()) rsa_key_input->SetFocus();
+    else if(EPDBExpandPath(rsa_key_input->GetValue()).IsEmpty()) rsa_key_input->SetFocus();
     else rsa_passphrase_input->SetFocus();
   }
 #ifdef __ENABLE_SMART_CARD__
@@ -379,7 +379,7 @@ void UnlockDialog::OnMethod(wxCommandEvent &WXUNUSED(event))
 void UnlockDialog::OnFileChanged(wxCommandEvent &WXUNUSED(event))
 {
   if(!IsShown()) return;
-  wxString path = file_input->GetValue();
+  wxString path = EPDBExpandPath(file_input->GetValue());
   EPDBRecentFile r;
   if(EPDBRecentFind(path, r)) LoadFileSettings();
 #ifdef __ENABLE_SMART_CARD__
@@ -398,7 +398,7 @@ void UnlockDialog::OnCardChanged(wxCommandEvent &WXUNUSED(event))
 
 void UnlockDialog::OnUpdateOK(wxUpdateUIEvent &event)
 {
-  int ok = !file_input->GetValue().IsEmpty();
+  int ok = !EPDBExpandPath(file_input->GetValue()).IsEmpty();
 #ifdef __ENABLE_SMART_CARD__
   if(method == EPDB_UNLOCK_SMART_CARD) ok = ok && sc_picker->HasChoice() && !SC_login_blocked();
 #endif
@@ -411,7 +411,7 @@ void UnlockDialog::OnBrowseDatabase(wxCommandEvent &WXUNUSED(event))
   wxString wild = wxString("Encrypted databases (*") + def_parms.data_file_extension.c_str() + ")|*" +
     def_parms.data_file_extension.c_str() + "|All files|*";
   wxString dir = progcfg->docDir.c_str();
-  if(!file_input->GetValue().IsEmpty()) dir = wxFileName(file_input->GetValue()).GetPath();
+  if(!EPDBExpandPath(file_input->GetValue()).IsEmpty()) dir = wxFileName(EPDBExpandPath(file_input->GetValue())).GetPath();
   wxFileDialog dialog(this, "Open an existing database", dir, "", wild, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
   if(dialog.ShowModal() == wxID_OK) {
     file_input->SetValue(dialog.GetPath());
@@ -446,7 +446,7 @@ int UnlockDialog::SetPQKey(DatabaseUserAuth &db_auth, int which)
 // 11/18/2026: Gives db_auth the ML-KEM key of a quantum-resistant user,
 // if one was entered. Returns 0 if the fields are usable.
 {
-  wxString kf = pq_key_input[which]->GetValue();
+  wxString kf = EPDBExpandPath(pq_key_input[which]->GetValue());
   if(kf.IsEmpty()) return 0;
   gxString sbuf;
   if(!futils_exists(kf.utf8_str()) || !futils_isfile(kf.utf8_str())) {
@@ -480,7 +480,7 @@ void UnlockDialog::OnBrowseModule(wxCommandEvent &WXUNUSED(event))
 #else
   wxString wild = "PKCS#11 modules (*.so)|*.so|All files|*";
 #endif
-  wxFileDialog dialog(this, "Smart card PKCS#11 module", wxFileName(sc_module_input->GetValue()).GetPath(), "",
+  wxFileDialog dialog(this, "Smart card PKCS#11 module", wxFileName(EPDBExpandPath(sc_module_input->GetValue())).GetPath(), "",
 		      wild, wxFD_OPEN | wxFD_FILE_MUST_EXIST);
   if(dialog.ShowModal() == wxID_OK) {
     sc_module_input->SetValue(dialog.GetPath());
@@ -519,7 +519,7 @@ int UnlockDialog::TestInput()
   message->SetLabel("");
   is_ok = 0;
   gxDatabaseParms def_parms;
-  wxString path = file_input->GetValue();
+  wxString path = EPDBExpandPath(file_input->GetValue());
   path.Trim().Trim(false);
   if(path.IsEmpty()) {
     message->SetLabel("Choose the database file");
@@ -577,18 +577,18 @@ void UnlockDialog::Remember()
   EPDBRecentFile r;
   r.path = wxString::FromUTF8(curr_fname.c_str());
   r.method = epdb_method_names[method];
-  if(method == EPDB_UNLOCK_KEY_FILE) r.key_file = key_input->GetValue();
+  if(method == EPDB_UNLOCK_KEY_FILE) r.key_file = EPDBExpandPath(key_input->GetValue());
   if(method == EPDB_UNLOCK_RSA_KEY) {
-    r.key_file = rsa_key_input->GetValue();
+    r.key_file = EPDBExpandPath(rsa_key_input->GetValue());
     r.username = rsa_username_input->GetValue();
-    r.pq_key_file = pq_key_input[0]->GetValue(); // 11/18/2026
+    r.pq_key_file = EPDBExpandPath(pq_key_input[0]->GetValue()); // 11/18/2026
   }
 #ifdef __ENABLE_SMART_CARD__
   if(method == EPDB_UNLOCK_SMART_CARD) {
     r.username = sc_username_input->GetValue();
     r.slot = progcfg->SC_slot.c_str();
     r.cert_id = progcfg->SC_cert_id.c_str();
-    r.pq_key_file = pq_key_input[1]->GetValue(); // 11/18/2026
+    r.pq_key_file = EPDBExpandPath(pq_key_input[1]->GetValue()); // 11/18/2026
   }
 #endif
   EPDBRecentRemember(r);
@@ -662,7 +662,7 @@ int UnlockDialog::PasswordOpenDatabase()
 
 int UnlockDialog::AESKeyOpenDatabase()
 {
-  wxString kf = key_input->GetValue();
+  wxString kf = EPDBExpandPath(key_input->GetValue());
   if(kf.IsEmpty() || !futils_exists(kf.utf8_str()) || !futils_isfile(kf.utf8_str())) {
     message->SetLabel("The key file does not exist or cannot be read");
     return 0;
@@ -752,7 +752,7 @@ int UnlockDialog::RSAOpenDatabase(char private_key[RSA_max_keybuf_len], gxString
   char *passphrase = 0;
   gxString rsa_key_username;
   gxString sbuf;
-  wxString kf = rsa_key_input->GetValue();
+  wxString kf = EPDBExpandPath(rsa_key_input->GetValue());
 
   if(kf.IsEmpty() || !futils_exists(kf.utf8_str()) || !futils_isfile(kf.utf8_str())) {
     message->SetLabel("The private RSA key file does not exist or cannot be read");
@@ -854,7 +854,7 @@ int UnlockDialog::SmartCardOpenDatabase()
     message->SetLabel("Enter the smart card username under Advanced");
     return 0;
   }
-  wxString module = sc_module_input->GetValue();
+  wxString module = EPDBExpandPath(sc_module_input->GetValue());
   if(module.length() >= SC_max_path_size) {
     sc_pin_input->Clear();
     message->SetLabel("The PKCS#11 module path is too long");

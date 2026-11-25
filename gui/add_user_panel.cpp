@@ -235,7 +235,7 @@ int AdduserPanel::TestInput()
   }
   // 11/18/2026: The ML-KEM public key of a quantum-resistant user
   pq_public_file.Clear();
-  wxString pqf = pq_public_input->GetValue();
+  wxString pqf = EPDBExpandPath(pq_public_input->GetValue());
   pqf.Trim().Trim(false);
   if(!pqf.IsEmpty()) {
     gxString kerr;
@@ -249,7 +249,7 @@ int AdduserPanel::TestInput()
   }
 
   if(method == EPDB_ADDUSER_RSA) {
-    wxString f = rsa_key_input->GetValue();
+    wxString f = EPDBExpandPath(rsa_key_input->GetValue());
     if(f.IsEmpty() || !futils_exists(f.utf8_str()) || !futils_isfile(f.utf8_str())) {
       message->SetLabel("The public RSA key file does not exist or cannot be read");
       return 0;
@@ -289,7 +289,7 @@ int AdduserPanel::TestInput()
     smartcard_username = (const char *)user.utf8_str();
   }
   else {
-    wxString f = sc_cert_input->GetValue();
+    wxString f = EPDBExpandPath(sc_cert_input->GetValue());
     if(f.IsEmpty() || !futils_exists(f.utf8_str()) || !futils_isfile(f.utf8_str())) {
       message->SetLabel("The smart card cert file does not exist or cannot be read");
       return 0;

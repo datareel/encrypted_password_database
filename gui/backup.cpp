@@ -56,21 +56,21 @@ void BackUp(wxWindow *parent)
 		      wxFD_SAVE|wxFD_OVERWRITE_PROMPT);
 
   if(dialog.ShowModal() == wxID_OK) {
-    if(wxFileExists(dialog.GetPath())) {
-      *(frame->statusWin) << "Removing existing file " << dialog.GetPath() << "\n";
-      if(!wxRemoveFile(dialog.GetPath())) {
+    if(wxFileExists(EPDBExpandPath(dialog.GetPath()))) {
+      *(frame->statusWin) << "Removing existing file " << EPDBExpandPath(dialog.GetPath()) << "\n";
+      if(!wxRemoveFile(EPDBExpandPath(dialog.GetPath()))) {
 	ProgramError->Message("Error overwriting existing file\n");
 	return;
       }
     }
-    *(frame->statusWin) << "Opening " << dialog.GetPath() << "\n";
+    *(frame->statusWin) << "Opening " << EPDBExpandPath(dialog.GetPath()) << "\n";
   }
   else {
     *(frame->statusWin) << "Backup canceled." << "\n";
     return;
   }
 
-  datafile = (const char *)dialog.GetPath().c_str();
+  datafile = (const char *)EPDBExpandPath(dialog.GetPath()).c_str();
   datafile_ext = datafile.Right(4);
   if(datafile_ext ==  child_frame->DBParms()->data_file_extension) datafile.DeleteAfterLastIncluding(".");
   indexfile = datafile;

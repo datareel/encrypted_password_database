@@ -219,7 +219,7 @@ gxString NewDatabasePanel::DatabasePath() const
   wxString n = name_input->GetValue();
   n.Trim().Trim(false);
   if(n.IsEmpty()) return gxString();
-  wxFileName fn(folder_input->GetValue(), n);
+  wxFileName fn(EPDBExpandPath(folder_input->GetValue()), n);
   return gxString((const char *)fn.GetFullPath().utf8_str());
 }
 
@@ -293,7 +293,7 @@ void NewDatabasePanel::ShowPanel()
 
 void NewDatabasePanel::OnBrowseFolder(wxCommandEvent &WXUNUSED(event))
 {
-  wxDirDialog dialog(this, "Folder for the new database", folder_input->GetValue(), wxDD_DEFAULT_STYLE);
+  wxDirDialog dialog(this, "Folder for the new database", EPDBExpandPath(folder_input->GetValue()), wxDD_DEFAULT_STYLE);
   if(dialog.ShowModal() == wxID_OK) folder_input->SetValue(dialog.GetPath());
 }
 
@@ -463,7 +463,7 @@ int NewDatabasePanel::TestInput()
     message->SetLabel("Enter a name for the new database");
     return 0;
   }
-  if(!wxDirExists(folder_input->GetValue())) {
+  if(!wxDirExists(EPDBExpandPath(folder_input->GetValue()))) {
     message->SetLabel("The folder does not exist");
     return 0;
   }
@@ -489,7 +489,7 @@ int NewDatabasePanel::TestInput()
 
   if(rsa) {
     use_rsa_key = 1;
-    wxString f = rsa_key_input->GetValue();
+    wxString f = EPDBExpandPath(rsa_key_input->GetValue());
     if(f.IsEmpty() || !futils_exists(f.utf8_str()) || !futils_isfile(f.utf8_str())) {
       message->SetLabel("The public RSA key file does not exist or cannot be read");
       return 0;
@@ -546,7 +546,7 @@ int NewDatabasePanel::TestInput()
 
   if(kf) {
     use_key = 1;
-    wxString f = key_input->GetValue();
+    wxString f = EPDBExpandPath(key_input->GetValue());
     if(f.IsEmpty() || !futils_exists(f.utf8_str()) || !futils_isfile(f.utf8_str())) {
       message->SetLabel("The key file does not exist or cannot be read");
       return 0;

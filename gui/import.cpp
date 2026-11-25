@@ -281,8 +281,8 @@ void ImportFromASCII(wxWindow *parent)
 
   DiskFileB stream;
   
-  stream.df_Open(dialog.GetPath().c_str());
-  *(frame->statusWin) << "Importing database from: " << dialog.GetPath()
+  stream.df_Open(EPDBExpandPath(dialog.GetPath()).c_str());
+  *(frame->statusWin) << "Importing database from: " << EPDBExpandPath(dialog.GetPath())
 		      << "\n";
   
   if(!stream) { // Could not open the stream

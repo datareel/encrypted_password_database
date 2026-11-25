@@ -85,6 +85,13 @@ private:
   wxStaticText *label;
 };
 
+// 11/24/2026: Expands ~/, $HOME/ and ${HOME}/ (and other environment
+// variables) in a file or folder name typed in the GUI, as the command
+// line tool does. A home name typed in a file dialog after the dialog's
+// folder starts the path from the home folder.
+wxString EPDBExpandPath(const wxString &path);
+wxString EPDBHomeDir();
+
 // A text field and a Browse button for a file
 wxSizer *EPDBFileRow(wxWindow *parent, wxTextCtrl *&text, wxButton *&browse, wxWindowID browse_id,
 		     const wxString &value = wxString());

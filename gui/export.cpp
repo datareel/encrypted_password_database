@@ -91,7 +91,7 @@ void ExportToASCII(wxWindow *parent)
 
   if(dialog.ShowModal() == wxID_OK) {
 #ifdef __APP_DEBUG_VERSION__
-    *(frame->statusWin) << "Opening " << dialog.GetPath() << "\n";
+    *(frame->statusWin) << "Opening " << EPDBExpandPath(dialog.GetPath()) << "\n";
 #endif
   }
   else {
@@ -103,8 +103,8 @@ void ExportToASCII(wxWindow *parent)
   // complete, to a new file only the user can read. A canceled or
   // failed export leaves no partial clear text file behind.
   gxString stream;
-  gxString export_fname = (const char *)dialog.GetPath().c_str();
-  *(frame->statusWin) << "Exporting database to: " << dialog.GetPath() << "\n";
+  gxString export_fname = (const char *)EPDBExpandPath(dialog.GetPath()).c_str();
+  *(frame->statusWin) << "Exporting database to: " << EPDBExpandPath(dialog.GetPath()) << "\n";
 
   // Write the item bar to the file first
   for(i = 0; i < (int)NumDataMembers; i++) {

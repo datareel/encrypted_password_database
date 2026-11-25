@@ -171,7 +171,7 @@ int EditTabPanel::CommitChanges()
 {
   gxConfig CfgData(progcfg->cfgFile.c_str());
 
-  gxString docDir((const char *)directory_input->GetValue().utf8_str());
+  gxString docDir((const char *)EPDBExpandPath(directory_input->GetValue()).utf8_str());
   int mode = (mode_radio_box->GetSelection() + 1);
 
   // Write any changes to the config file
@@ -247,7 +247,7 @@ void EditTabPanel::OnDefault(wxCommandEvent &WXUNUSED(event))
 
 void EditTabPanel::OnBrowseDirectory(wxCommandEvent &WXUNUSED(event))
 {
-  wxDirDialog dialog(this, "Folder for database files", directory_input->GetValue());
+  wxDirDialog dialog(this, "Folder for database files", EPDBExpandPath(directory_input->GetValue()));
   if(dialog.ShowModal() == wxID_OK) directory_input->SetValue(dialog.GetPath());
 }
 

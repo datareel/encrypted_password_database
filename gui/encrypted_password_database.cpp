@@ -300,11 +300,19 @@ void InitProgramConfig(int argc, char *argv[])
     // *********************************************************** //
     // Add all startup config file entries here
     // *********************************************************** //
+    // 11/24/2026: The folders can start with ~/, $HOME/ or ${HOME}/
+    static gxString data_dir_buf, doc_dir_buf;
     char *s1 = CfgData->GetStrValue("DataDirectory");
-    if(s1) dataDir = s1; 
+    if(s1) {
+      data_dir_buf = (const char *)EPDBExpandPath(wxString::FromUTF8(s1)).utf8_str();
+      dataDir = (char *)data_dir_buf.c_str();
+    }
 
     char *s2 = CfgData->GetStrValue("DocumentDirectory");
-    if(s2) docDir = s2; 
+    if(s2) {
+      doc_dir_buf = (const char *)EPDBExpandPath(wxString::FromUTF8(s2)).utf8_str();
+      docDir = (char *)doc_dir_buf.c_str();
+    }
 
     char *s3 = CfgData->GetStrValue("ViewToolBar");
     if(s3) reToolBar = s3; 

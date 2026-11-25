@@ -52,15 +52,15 @@ void CreateTextTemplate(wxWindow *parent)
 		      wxFD_SAVE|wxFD_OVERWRITE_PROMPT);
 
   if(dialog.ShowModal() == wxID_OK) {
-    if(wxFileExists(dialog.GetPath())) {
-      if(!wxRemoveFile(dialog.GetPath())) {
+    if(wxFileExists(EPDBExpandPath(dialog.GetPath()))) {
+      if(!wxRemoveFile(EPDBExpandPath(dialog.GetPath()))) {
 	ProgramError->Message("Error overwriting exiting file\n");
 	return;
       }
     }
 
 #ifdef __APP_DEBUG_VERSION__
-    *(frame->statusWin) << "Opening " << dialog.GetPath() << "\n";
+    *(frame->statusWin) << "Opening " << EPDBExpandPath(dialog.GetPath()) << "\n";
 #endif
   }
   else {
@@ -69,12 +69,12 @@ void CreateTextTemplate(wxWindow *parent)
   }
 
   DiskFileB stream;
-  stream.df_Create(dialog.GetPath().c_str());
-  *(frame->statusWin) << "Creating template file: " << dialog.GetPath()
+  stream.df_Create(EPDBExpandPath(dialog.GetPath()).c_str());
+  *(frame->statusWin) << "Creating template file: " << EPDBExpandPath(dialog.GetPath())
 		      << "\n";
   
   if(!stream) { // Could not open the stream
-    *(frame->statusWin) << "Could not write to: " << dialog.GetPath() << "\n";
+    *(frame->statusWin) << "Could not write to: " << EPDBExpandPath(dialog.GetPath()) << "\n";
     ProgramError->Message("Error opening the template file\n");
     return; 
   }

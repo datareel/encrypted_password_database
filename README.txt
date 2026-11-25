@@ -25,6 +25,13 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   use their own database's key. After a failed open the key goes back
   to the database that was active before it, and closing a database
   wipes the copies of its key.
+* GUI: file and folder names can start with ~/, $HOME/ or ${HOME}/, as
+  on the command line, in every GUI file operation: open, new database
+  folder, key files, RSA and ML-KEM keys, smart card certificates and
+  module, import, export, merge, backup, template, the Command Builder
+  script file and the document folder (also in the settings file).
+  Other environment variables ($NAME, ${NAME}, %NAME% on Windows) are
+  expanded too.
 * Bug fixes and security updates found while upgrading installations to
   2026.107 go into this release.
 

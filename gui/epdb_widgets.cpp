@@ -31,6 +31,7 @@ USA
 */
 // ----------------------------------------------------------- // 
 #include "app_defs.h"
+#include <wx/config.h> // 11/24/2026: wxExpandEnvVars()
 
 PasswordEntry::PasswordEntry(wxWindow *parent, wxWindowID id, int show_button, long extra_style)
   : wxPanel(parent, id)
@@ -189,6 +190,52 @@ void PasswordStrength::Update(const wxString &pw)
   int score = EPDBPasswordScore(pw, word);
   gauge->SetValue(score);
   label->SetLabel(word);
+}
+
+wxString EPDBHomeDir()
+{
+  wxString home;
+  if(!wxGetEnv("HOME", &home) || home.IsEmpty()) home = wxGetHomeDir();
+  return home;
+}
+
+static int EPDBIsPathSep(wxUniChar c)
+{
+#if defined (__WIN32__)
+  if(c == '\\') return 1;
+#endif
+  return c == '/';
+}
+
+wxString EPDBExpandPath(const wxString &path_in)
+{
+  wxString path = path_in;
+  path.Trim().Trim(false);
+  if(path.IsEmpty()) return path;
+
+  // The last home name at the start of the path or after a separator
+  static const char *tokens[] = { "~", "${HOME}", "$HOME", 0 };
+  size_t at = wxString::npos, at_len = 0;
+  for(int t = 0; tokens[t]; t++) {
+    wxString tok = tokens[t];
+    size_t len = tok.length();
+    for(size_t pos = 0; pos + len <= path.length(); pos++) {
+      if(pos > 0 && !EPDBIsPathSep(path[pos-1])) continue;
+      if(path.compare(pos, len, tok) != 0) continue;
+      if(pos + len < path.length() && !EPDBIsPathSep(path[pos+len])) continue; // ~user, $HOMEDIR
+      if(at == wxString::npos || pos > at) { at = pos; at_len = len; }
+    }
+  }
+  if(at != wxString::npos) {
+    wxString home = EPDBHomeDir();
+    wxString rest = path.Mid(at + at_len);
+    if(!rest.IsEmpty() && !home.IsEmpty() && EPDBIsPathSep(home.Last())) rest.Remove(0, 1);
+    path = home + rest;
+  }
+
+  // Other environment variables, $NAME and ${NAME} (and %NAME% on Windows)
+  if(path.Find('$') != wxNOT_FOUND || path.Find('%') != wxNOT_FOUND) path = wxExpandEnvVars(path);
+  return path;
 }
 
 wxSizer *EPDBFileRow(wxWindow *parent, wxTextCtrl *&text, wxButton *&browse, wxWindowID browse_id,

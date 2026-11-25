@@ -565,12 +565,12 @@ void CommandBuilderDialog::OnSave(wxCommandEvent &WXUNUSED(event))
     if(sh == EPDB_SHELL_POWERSHELL) text = "\xef\xbb\xbf" + text;
   }
   gxString err;
-  if(WritePrivateFile(dialog.GetPath().utf8_str(), text.data(), (unsigned)text.size(), err) != 0) {
+  if(WritePrivateFile(EPDBExpandPath(dialog.GetPath()).utf8_str(), text.data(), (unsigned)text.size(), err) != 0) {
     ProgramError->Message(err.c_str());
     return;
   }
 #if defined (__UNIX__)
-  chmod(dialog.GetPath().utf8_str(), 0700); // Only the user can read and run it
+  chmod(EPDBExpandPath(dialog.GetPath()).utf8_str(), 0700); // Only the user can read and run it
 #endif
 }
 
