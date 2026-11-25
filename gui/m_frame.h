@@ -184,6 +184,9 @@ public: // 10/25/2026: Clipboard clearing and idle auto-lock
   int CopyToClipboard(const wxString &value);
   void ClearClipboardIfOurs();
   void LockAllDatabases(const char *reason);
+  void ShowLockedNotice(const wxString &text); // 11/24/2026: Why the window is empty
+  void CloseLockedNotice();
+  wxDialog *locked_notice;
   void NoteUserActivity() { last_activity = time(0); }
   wxTimer *clipboard_timer;
   wxTimer *idle_timer;

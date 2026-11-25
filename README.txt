@@ -51,6 +51,10 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   password columns stay masked), and --get-field, record input and
   import still accept the standard field names as well as the custom
   ones.
+* GUI: when the databases are locked after the auto-lock time
+  (Preferences, Security) or with File, Lock, a small window over the
+  empty main window says so ("Locked after 15 minutes with no
+  activity, open the database again.") with an Open Database button.
 * Bug fixes and security updates found while upgrading installations to
   2026.107 go into this release.
 

@@ -425,6 +425,8 @@ MainFrame::MainFrame(wxWindow *parent,
   lppanel = InitLinePrinterPanel(this);
 #endif
 
+  locked_notice = 0; // 11/24/2026
+
   // Create the toolbar
   m_tbar = 0;
   m_smallToolbar = FALSE;
@@ -1168,6 +1170,54 @@ void MainFrame::OnIdleTimer(wxTimerEvent& WXUNUSED(event))
   gxString msg;
   msg << clear << "Closed the open databases after " << progcfg->auto_lock_minutes << " minutes with no activity";
   LockAllDatabases(msg.c_str());
+  // 11/24/2026: Say why the window is empty
+  SetStatusText("Locked", 0);
+  ShowLockedNotice(wxString::Format("Locked after %d minute%s with no activity, open the database again.",
+				    progcfg->auto_lock_minutes, progcfg->auto_lock_minutes == 1 ? "" : "s"));
+}
+
+void MainFrame::ShowLockedNotice(const wxString &text)
+// 11/24/2026: A small window over the empty main window that says the
+// databases were locked, with a button that opens a database again. It
+// closes when a database is opened.
+{
+  CloseLockedNotice();
+  wxDialog *d = new wxDialog(this, wxID_ANY, "Databases Locked", wxDefaultPosition, wxDefaultSize,
+			     wxCAPTION | wxCLOSE_BOX);
+  wxBoxSizer *outer = new wxBoxSizer(wxVERTICAL);
+  wxBoxSizer *row = new wxBoxSizer(wxHORIZONTAL);
+  row->Add(new wxStaticBitmap(d, wxID_ANY, EPDBIcon("lock", 32)), 0, wxRIGHT | wxALIGN_CENTER_VERTICAL, d->FromDIP(12));
+  wxStaticText *t = new wxStaticText(d, wxID_ANY, text);
+  t->Wrap(d->FromDIP(360));
+  row->Add(t, 1, wxALIGN_CENTER_VERTICAL);
+  outer->Add(row, 0, wxEXPAND | wxALL, d->FromDIP(16));
+  wxBoxSizer *btns = new wxBoxSizer(wxHORIZONTAL);
+  btns->AddStretchSpacer();
+  wxButton *open = new wxButton(d, wxID_OPEN, "Open Database...");
+  open->SetDefault();
+  btns->Add(open, 0);
+  btns->Add(new wxButton(d, wxID_CLOSE, "Close"), 0, wxLEFT, d->FromDIP(8));
+  outer->Add(btns, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, d->FromDIP(16));
+  d->SetSizerAndFit(outer);
+  d->SetEscapeId(wxID_CLOSE);
+  open->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) {
+    CloseLockedNotice();
+    CallAfter([this]() { OpenDatabaseFile(wxString()); });
+  });
+  d->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { CloseLockedNotice(); }, wxID_CLOSE);
+  d->Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent &) { CloseLockedNotice(); });
+  locked_notice = d;
+  d->CentreOnParent();
+  d->Show();
+}
+
+void MainFrame::CloseLockedNotice()
+{
+  if(!locked_notice) return;
+  wxDialog *d = locked_notice;
+  locked_notice = 0;
+  d->Hide();
+  d->Destroy();
 }
 
 void MainFrame::LockAllDatabases(const char *reason)
@@ -1514,6 +1564,7 @@ void MainFrame::OpenDatabaseFile(const wxString &start_file)
   gxString work_dir = (const char *)::wxGetCwd().c_str();
   ::wxSetWorkingDirectory(progcfg->docDir.c_str());
 
+  CloseLockedNotice(); // 11/24/2026
   gxString database_file;
   // 10/27/2026: A new dialog for every open. The dialog kept from the
   // first open returned at once from ShowModal() on GTK, so a second
@@ -1663,6 +1714,7 @@ void MainFrame::OnNew(wxCommandEvent& event)
   gxString work_dir = (const char *)::wxGetCwd().c_str();
   ::wxSetWorkingDirectory(progcfg->docDir.c_str());
 
+  CloseLockedNotice(); // 11/24/2026
   new_db_panel->ShowPanel();
 
   if(!new_db_panel->IsOK()) {
@@ -2823,6 +2875,7 @@ void MainFrame::OnLock(wxCommandEvent& WXUNUSED(event))
   if(progcfg->child_frame_list.IsEmpty()) return;
   LockAllDatabases("Locked: the open databases were closed and their keys wiped");
   SetStatusText("Locked", 0);
+  ShowLockedNotice("Locked, open the database again."); // 11/24/2026
 }
 
 static CryptDBDocument *EPDBSelectedRecord(MainFrame *mf, int &row)
