@@ -1763,6 +1763,11 @@ void MainFrame::OnNew(wxCommandEvent& event)
   ::wxSetWorkingDirectory(progcfg->docDir.c_str());
 
   CloseLockedNotice(); // 11/24/2026
+  // 11/26/2026: A new dialog for every new database, as for the Unlock
+  // dialog. On Windows the dialog kept from the first new database did
+  // not show again, so New Database worked only once.
+  if(new_db_panel) new_db_panel->Destroy();
+  new_db_panel = InitNewDatabasePanel(this);
   new_db_panel->ShowPanel();
 
   if(!new_db_panel->IsOK()) {
