@@ -56,6 +56,13 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   (Preferences, Security) or with File, Lock, a small window over the
   empty main window says so ("Locked after 15 minutes with no
   activity, open the database again.") with an Open Database button.
+* GUI: File, Merge Database works with format v2 databases (it said
+  "Merge does not support database format v2 yet"). The Unlock dialog
+  asks for the other database and its own password, key file, RSA key
+  or smart card, the records are read with that database's key (a v2
+  database is integrity checked first) and written with the open
+  database's key. Any mix of v1 and v2 databases and passwords works.
+  The other database is only read, and the merge is one undo step.
 * Help installed with the program. Help > Help Contents (F1) opens the
   help pages of this release from the program's own folder in the web
   browser, with no network: air-gapped and classified networks, CAC

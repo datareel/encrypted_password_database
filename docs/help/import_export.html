@@ -20,6 +20,9 @@ If you need to copy an encrypted database to another program or spreadsheet use 
 To export an open database select Export to CSV file from the File menu. 
 <br /><br />
 NOTE: Be cautious when using CSV files. CSV files are plain text and can be read by any text editor or word processor. CSV files should immediately be deleted after the data is processed. 
+<br /><br />
+<h4>Merging another database</h4>
+To copy the records of another encrypted database into the open database, select Merge Database from the File menu. The Unlock dialog asks for the other database and how to unlock it (password, key file, RSA key or smart card), because each database has its own keys. Records that are not in the open database are added; for a record that is in both you choose to update it, skip it, update all of them without asking or stop the merge. The records are written with the open database's key, and the whole merge is one step of Edit &gt; Undo. The other database is only read. Since 2026.108 this works for every database format (older releases merged only v1 databases with the same password). On the command line use <code>epdb_auth_tool --merge-from=other.ehd</code>, see <a href="command_line_tool.html">the command line tool</a>.
 
 <br /><br />
 </article>

@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, GCC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 09/20/1999
-// Date Last Modified: 12/30/2023
+// Date Last Modified: 11/26/2026
 // Copyright (c) 2001-2025 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -32,7 +32,76 @@ Database merge functions
 // ----------------------------------------------------------- // 
 #include "app_defs.h"
 
+static int MergeReadSource(CryptDBDocument *child_frame, gxString &datafile, gxList<EPDBRecord> &recs)
+// 11/26/2026: Opens the database to merge from with its own credential
+// (the Unlock dialog: password, key file, RSA key or smart card, also a
+// quantum-resistant user) and reads its records with its own key, so a
+// v2 database, or a database with another password, can be merged. The
+// key of the database merged into is set again before returning, also
+// on an error. Returns 1 if the records were read.
+{
+  MemoryBuffer dest_key(child_frame->DBParms()->crypt_key);
+  MemoryBuffer saved_global(progcfg->global_dbparms.crypt_key);
+  MemoryBuffer src_key;
+  int ok = 0;
+  {
+    UnlockDialog dlg(frame);
+    dlg.SetTitle("Unlock the Database to Merge From");
+    if(dlg.ShowPanel(datafile)) {
+      src_key = progcfg->global_dbparms.crypt_key;
+      ok = 1;
+    }
+  }
+  // The dialog set the shared key to the other database's key
+  DBStringConfig::crypt_key = dest_key;
+  progcfg->global_dbparms.crypt_key = saved_global;
+  saved_global.Clear(1);
+  if(!ok) {
+    dest_key.Clear(1);
+    return 0;
+  }
+  if(datafile == child_frame->DBParms()->data_file) {
+    src_key.Clear(1);
+    dest_key.Clear(1);
+    ProgramError->Message("Choose another database to merge from, not the one it is merged into");
+    return 0;
+  }
+  gxDatabaseParms def_parms;
+  gxString indexfile = ReplaceFileExtension(datafile, def_parms.index_file_extension.c_str());
+  POD newdb;
+  INFOHOGKEY key;
+  gxDatabaseError err = newdb.Open(datafile.c_str(), indexfile.c_str(), key,
+				   InfoHogNodeOrder, gxDBASE_READONLY, 0);
+  gxString rerr;
+  int rv = EPDB_REC_ERROR;
+  if(err != gxDBASE_NO_ERROR) {
+    rerr << clear << "Error opening the database to merge from";
+    EchoDBError(&newdb, frame->statusWin);
+  }
+  else if(EPDBIsKeyset(src_key) && EPDBVerify(&newdb, src_key, rerr) != 0) {
+    rerr.InsertAt(0, "The integrity check failed, nothing was merged: ");
+  }
+  else {
+    rv = EPDBReadAllRecords(&newdb, src_key, recs, rerr);
+  }
+  newdb.Close();
+  src_key.Clear(1);
+  DBStringConfig::crypt_key = dest_key;
+  dest_key.Clear(1);
+  if(rv != EPDB_REC_OK) {
+    EPDBWipeRecords(recs);
+    gxString mbuf;
+    mbuf << clear << datafile.c_str() << "\n" << rerr.c_str() << "\nExiting the merge operation";
+    ProgramError->Message(mbuf.c_str());
+    return 0;
+  }
+  return 1;
+}
+
 void Merge(wxWindow *parent)
+// 11/26/2026: Reads the other database with its own key (MergeReadSource),
+// then adds or updates each record in this database with this database's
+// key. Works for v1 and v2 databases in any mix.
 {
   CryptDBDocument *child_frame = frame->ActiveChild();
   EPDBUseDocument use_doc(child_frame); // 11/23/2026: This database's key until done
@@ -40,9 +109,6 @@ void Merge(wxWindow *parent)
     ProgramError->Message("No database is currently open\n");
     return;
   }
-
-  char dest[DBStringLength];
-  INFOHOG_t *dbstring;
 
   // wxWindows single choice index box setup
   int ch = -1;
@@ -65,154 +131,33 @@ void Merge(wxWindow *parent)
   *(frame->statusWin) << "\n";
   *(frame->statusWin) << "Merging the contents of another database..." << "\n";
 
-  wxString sbuf("*");
-  sbuf += child_frame->DBParms()->data_file_extension.c_str();
-  wxFileDialog dialog(parent, "Merge from file:",
-		      progcfg->docDir.c_str(), "",
-		      sbuf,
-		      wxFD_OPEN);
-  
-  if(dialog.ShowModal() != wxID_OK) {
+  gxString datafile;
+  gxList<EPDBRecord> recs;
+  if(!MergeReadSource(child_frame, datafile, recs)) {
     *(frame->statusWin) << "Merge canceled." << "\n";
     return;
   }
 
-  gxString datafile((const char *)EPDBExpandPath(dialog.GetPath()).c_str());
-  // 10/25/2026: Replace only the extension of the file name
-  gxString indexfile = ReplaceFileExtension(datafile, child_frame->DBParms()->index_file_extension.c_str());
-  datafile = ReplaceFileExtension(datafile, child_frame->DBParms()->data_file_extension.c_str());
-    
-
-  gxDatabase f;
-  if(f.Open(datafile.c_str(), gxDBASE_READONLY) != gxDBASE_NO_ERROR) {
-    ProgramError->Message("Error opening the merge database copy!\n \
-Exiting the merge operation");
-    return;
-  }
-  // 10/25/2026: Merge reads both databases with one key, which only works
-  // for v1 databases with the same password. Each v2 database has its
-  // own keys.
-  if(EPDBIsV2(&f) || EPDBIsKeyset(child_frame->DBParms()->crypt_key)) {
-    f.Close();
-    ProgramError->Message("Merge does not support database format v2 yet.\n \
-Export the other database to CSV and import it instead.");
-    return;
-  }
-  gxDatabaseConfig dbconfig;
-  if(!dbconfig.ReadConfig(&f)) {
-    ProgramError->Message("Error reading database merge database config!\n \
-Exiting the merge operation");
-    f.Close();
-    return;
-  }
-  f.Close();
-
-  char *dup = new char[DBStringLength];
-  memmove(dup, &dbconfig.database_name, DBStringLength);
-  int crypt_error;
-  CryptoHeader eh;
-
-  // Get the length of the encrytpted buffer
-  memmove(&eh, dup, sizeof(eh));
-  unsigned cryptLen = eh.crypt_len;
-
-  // 10/25/2026: The length is read from the file before it is
-  // authenticated, so it must fit in the fixed size string.
-  if(cryptLen > (DBStringLength - sizeof(eh))) {
-    delete[] dup;
-    dup = 0;
-    ProgramError->Message("Error decrypting password hash in the merge database!\n \
-Exiting the merge operation");   
-    return;
-  }
-    
-  // Realign the encrypted buffer
-  memmove(dup, (dup+sizeof(eh)), cryptLen);
-
-  // Decrypt the compressed string
-  crypt_error = AES_Decrypt(dup, &cryptLen, 
-			    (const unsigned char *)DBStringConfig::crypt_key.m_buf(), 
-			    DBStringConfig::crypt_key.length());
-  if(crypt_error != AES_NO_ERROR) {
-#ifdef __APP_DEBUG_VERSION__
-    debug_log << "Error decrypting SPPC BL" << "\n" << flush; 
-    debug_log << AES_err_string(crypt_error) << "\n" << flush; 
-#endif
-    delete[] dup;
-    dup = 0;
-    if(crypt_error == AES_ERROR_BAD_SECRET) {
-      ProgramError->Message("The database password does not match the merge database!\n \
-Exiting the merge operation");
-    }
-    else { 
-      ProgramError->Message("Error decrypting password hash in the merge database!\n \
-Exiting the merge operation");   
-    }
-    return;
-  }
-
-  delete[] dup;
-  dup = 0;
-
-  POD newdb;
-  INFOHOGKEY key, compare_key;
-  // Open only the data file for read only access
-  gxDatabaseError err = newdb.Open(datafile.c_str(), indexfile.c_str(), key,
-				   InfoHogNodeOrder, gxDBASE_READONLY, 0);
-  if(err != gxDBASE_NO_ERROR) {
-    ProgramError->Message("Error opening the merge database copy!\n \
-Exiting the merge operation");
-    EchoDBError(&newdb, frame->statusWin);
-    return;
-  }
-
-  FAU addr;
-  int imports = 0;
-  int updates = 0;
-  int updateall = 0;
-  int grid_position;
-  
-  FAU oa;            // Object Address
-  gxBlockHeader gx;  // Block Header
-  gxObjectHeader oh; // Object Header
-
-  FAU gxdfileEOF = newdb.OpenDataFile()->GetEOF();
-  
-  addr = 0;
-  addr = newdb.OpenDataFile()->FindFirstBlock(addr); // Search the entire file
-
-  if(addr == (FAU)0) {
-    ProgramError->Message("Merge file does not contain any entries!\n \
-Exiting the merge operation");
-
-    *(frame->statusWin) << "No database blocks found in file: "
-			<< datafile.c_str() << "\n" << "Exiting the merge operation"
-			<< "\n";
-#ifdef __APP_DEBUG_VERSION__
-    EchoDBError(child_frame->GetPOD(), frame->statusWin);
-#endif
-    return;
-  }
-
-
-  FAU dl, rm;
-  int total = (int)newdb.OpenDataFile()->TotalBlocks();
-  int deleted = (int)newdb.OpenDataFile()->DeleteBlocks(&dl, &rm);
-  int num_object_lines = total - deleted;
-
+  int num_object_lines = 0;
+  for(gxListNode<EPDBRecord> *np = recs.GetHead(); np; np = np->next) num_object_lines++;
   if(num_object_lines <= 0) {
     ProgramError->Message("Merge file does not contain any entries!\n \
 Exiting the merge operation");
     return;
   }
 
-  *(frame->statusWin) << "Merging..." << "\n";
+  *(frame->statusWin) << "Merging " << datafile.c_str() << "..." << "\n";
 
   frame->spanel->ResetPanel();
   frame->spanel->Show(TRUE);
   const int display_count = 10;
   int count = 0;
   int total_count = 0;
+  int imports = 0;
+  int updates = 0;
+  int updateall = 0;
+  int grid_position;
+  wxString sbuf;
 
   frame->spanel->status_gauge->SetRange(num_object_lines);
 
@@ -226,8 +171,9 @@ Exiting the merge operation");
   frame->spanel->WriteMessage(gbuf.c_str());
 
   child_frame->GetGrid()->BeginBatch();
+  {
   GUIUndoGroupGuard undo_group(child_frame, "Merge"); // 10/27/2026: One undo step
-  while(1) { 
+  for(gxListNode<EPDBRecord> *rp = recs.GetHead(); rp; rp = rp->next) {
     if(count >= display_count) {
       if(imports > 0) {
 	sbuf.Printf("Merged %d objects", imports);
@@ -247,208 +193,83 @@ Exiting the merge operation");
       if(yn == wxYES) {
 	frame->spanel->Close();
 	*(frame->statusWin) << "Merge operation canceled" << "\n"; 
-	child_frame->GetGrid()->EndBatch();
-	child_frame->GridFrame()->RefreshGrid();
-	return;
+	break;
       }
       else {
 	frame->spanel->cancel_event = 0;
       }
     }
-    INFOHOG infohog(child_frame->GetPOD()); // The current database 
-    INFOHOG infohog_new(&newdb);
-    INFOHOG_t ob;
-    if((addr + newdb.OpenDataFile()->BlockHeaderSize()) >= gxdfileEOF) break;
-    if(newdb.OpenDataFile()->Read(&gx, sizeof(gxBlockHeader), addr) !=
-       gxDBASE_NO_ERROR) {
-      ProgramError->Message("Error reading block header\n");
-      EchoDBError(child_frame->GetPOD(), frame->statusWin);
-      *(frame->statusWin) << "Exiting the merge operation" << "\n";
-      child_frame->GetGrid()->EndBatch();
-      child_frame->GridFrame()->RefreshGrid();
-      return;
-    }
-    if(gx.block_check_word == gxCheckWord) {
-      if((__SBYTE__)gx.block_status == gxNormalBlock) {
-	oa = addr + newdb.OpenDataFile()->BlockHeaderSize();;
-	if(newdb.OpenDataFile()->Read(&oh, sizeof(gxObjectHeader), oa) !=
-	   gxDBASE_NO_ERROR) {
-	  ProgramError->Message("Error reading object header\n");
-	  EchoDBError(&newdb, frame->statusWin);
-	  *(frame->statusWin) << "Exiting the merge operation" << "\n";
-	  child_frame->GetGrid()->EndBatch();
-	  child_frame->GridFrame()->RefreshGrid();
-	  return;
-	}
-	if(oh.ClassID == infohog.GetClassID()) { 
-	  if(!infohog_new.ReadObject(oa)) {
-	    ProgramError->Message("Error reading database object\n");
-	    EchoDBError(&newdb, frame->statusWin);
-	    *(frame->statusWin) << "Exiting the merge operation" << "\n";
-	    child_frame->GetGrid()->EndBatch();
-	    child_frame->GridFrame()->RefreshGrid();
-	    return;
-	  }
-	  infohog.Copy(infohog_new, 0);
-	  GUIUndoMark undo_mark; // 10/27/2026
-	  gxString undo_name = GUIObjectName(infohog);
-	  GUIUndoBefore(child_frame, undo_name, undo_mark);
-	  if(!infohog.FindObject()) { // This object does not exist
-	    // NOTE: This is a safty feature. Using member 0 should always be safe
-	    // provided the call has initialized the infohog object correctly.
-	    if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-	      ProgramError->Message("Error reading cast copy of database object\n");
-	      EchoDBError(&newdb, frame->statusWin);
-	      *(frame->statusWin) << "Exiting the merge operation" << "\n";
-	      child_frame->GetGrid()->EndBatch();
-	      child_frame->GridFrame()->RefreshGrid();
-	      return;
-	    }
-	    dbstring = (INFOHOG_t *)infohog.GetMember(0);
-	    ob = dbstring->c_str(dest);
-	    *(frame->statusWin) << "Merging object: " << ob.c_str(dest)
-				<< "\n";
-	    if(!infohog.WriteObject(0)) {
-	      *(frame->statusWin) << "Could not add:" << ob.c_str(dest)
-				  << " to the database" << "\n";
-	      EchoDBError(child_frame->GetPOD(), frame->statusWin);
-	      *(frame->statusWin) << "Exiting the merge operation" << "\n";
-	      child_frame->GetGrid()->EndBatch();
-	      child_frame->GridFrame()->RefreshGrid();
-	      return;	      
-	    }
-	    GUIUndoAfter(undo_mark, undo_name, 0);
-	    // Update the database grid
-	    child_frame->GridFrame()->InsertCell(infohog);
-	    imports++;
-	    count++;
-	    total_count++;
-	    frame->spanel->status_gauge->SetValue(total_count);
-	  }
-	  else { // An entry for this object already exists
-	    if(updateall == 0) {
-	      // NOTE: This is a safty feature. Using member 0 should always be safe
-	      // provided the call has initialized the infohog object correctly.
-	      if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-		ProgramError->Message("Error reading cast copy of database object\n");
-		EchoDBError(&newdb, frame->statusWin);
-		*(frame->statusWin) << "Exiting the merge operation" << "\n";
-		child_frame->GetGrid()->EndBatch();
-		child_frame->GridFrame()->RefreshGrid();
-		return;
-	      }
-	      dbstring = (INFOHOG_t *)infohog.GetMember(0);
-	      ob = dbstring->c_str(dest);
-	      sbuf = ob.c_str(dest);
-	      sbuf += " entry already exists.\n \
-Select your choice and click on OK";
-	      ch = wxGetSingleChoiceIndex(sbuf, "Merging objects",
-					  CHArray, ch_array, parent);
-	    }
-	    if(updateall == 1) ch = UPDATE_ALL;
-	    switch(ch) {
-	      case UPDATE_ALL:
-		updateall = 1;
-		updates++;
-		count++;
-		total_count++;
-		frame->spanel->status_gauge->SetValue(total_count);
-		if(!infohog.ReadObject()) {
-		  // NOTE: This is a safty feature. Using member 0 should always be safe
-		  // provided the call has initialized the infohog object correctly.
-		  if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-		    ProgramError->Message("Error reading cast copy of database object\n");
-		    EchoDBError(&newdb, frame->statusWin);
-		    *(frame->statusWin) << "Exiting the merge operation" << "\n";
-		    child_frame->GetGrid()->EndBatch();
-		    child_frame->GridFrame()->RefreshGrid();
-		    return;
-		  }
-		  dbstring = (INFOHOG_t *)infohog.GetMember(0);
-		  ob = dbstring->c_str(dest);
-		  *(frame->statusWin) << "Error reading object!" << "\n";
-		  *(frame->statusWin) << ob.c_str(dest) << " was not updated"
-				      << "\n";
-		  break;
-		}
-		*(frame->statusWin) << "Updating object: " << ob.c_str(dest)
-				    << "\n";
-		if(infohog == infohog_new) break; // Object has not changed
-		infohog.ChangeObject(infohog_new);
-		GUIUndoAfter(undo_mark, undo_name, 0);
-		grid_position = child_frame->GridFrame()->FindGridInsertPosition(infohog);
-		child_frame->GridFrame()->LoadCell(infohog, grid_position);
-		break;
-	      case UPDATE_SKIP:
-		// NOTE: This is a safty feature. Using member 0 should always be safe
-		// provided the call has initialized the infohog object correctly.
-		if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-		  ProgramError->Message("Error reading cast copy of database object\n");
-		  EchoDBError(&newdb, frame->statusWin);
-		  *(frame->statusWin) << "Exiting the merge operation" << "\n";
-		  child_frame->GetGrid()->EndBatch();
-		  child_frame->GridFrame()->RefreshGrid();
-		  return;
-		}
-		dbstring = (INFOHOG_t *)infohog.GetMember(0);
-		ob = dbstring->c_str(dest);
-		*(frame->statusWin) << "Skipping update for object: "
-				    << ob.c_str(dest) << "\n";
-		break;
-	      case UPDATE_ENTRY:
-		updates++;
-		count++;
-		total_count++;
-		frame->spanel->status_gauge->SetValue(total_count);
-		if(!infohog.ReadObject()) {
-		  // NOTE: This is a safty feature. Using member 0 should always be safe
-		  // provided the call has initialized the infohog object correctly.
-		  if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-		    ProgramError->Message("Error reading cast copy of database object\n");
-		    EchoDBError(&newdb, frame->statusWin);
-		    *(frame->statusWin) << "Exiting the merge operation" << "\n";
-		    child_frame->GetGrid()->EndBatch();
-		    child_frame->GridFrame()->RefreshGrid();
-		    return;
-		  }
-		  dbstring = (INFOHOG_t *)infohog.GetMember(0);
-		  ob = dbstring->c_str(dest);
-		  *(frame->statusWin) << "Error reading object!" << "\n";
-		  *(frame->statusWin) << ob.c_str(dest) << " was not updated"
-				      << "\n";
-		break;
-		}
-		*(frame->statusWin) << "Updating object: " << ob.c_str(dest)
-				    << "\n";
-		if(infohog == infohog_new) break; // Object has not changed
-		infohog.ChangeObject(infohog_new);
-		GUIUndoAfter(undo_mark, undo_name, 0);
-		grid_position = child_frame->GridFrame()->FindGridInsertPosition(infohog);
-		child_frame->GridFrame()->LoadCell(infohog, grid_position);
-		break;
-	      case QUIT_THIS:
-		*(frame->statusWin) << "Merge cancled." << "\n";
-		*(frame->statusWin) << "Merged " << imports << " objects."
-				    << "\n";
-		if(updates) {
-		  *(frame->statusWin) << "Updated " << updates << " objects."
-				      << "\n";
-		}
-		child_frame->GetGrid()->EndBatch();
-		child_frame->GridFrame()->RefreshGrid();
-		return;
-	      default:
-		break;
-	    }
-	  }
-	}
+
+    // The record encrypted with this database's key (EPDBUseDocument)
+    INFOHOG infohog(child_frame->GetPOD());
+    INFOHOG infohog_a(child_frame->GetPOD());
+    INFOHOG_t ob(rp->data.value[0].c_str());
+    infohog.SetMember(&ob, sizeof(ob), 0);
+    for(int i = 1; i < NumDataMembers; i++) {
+      if(!rp->data.value[i].is_null()) {
+	ob = rp->data.value[i].c_str();
+	infohog.SetMember(&ob, sizeof(ob), i);
       }
-      addr = addr + gx.block_length; // Goto the next database block
     }
-    else {
-      addr++; // Keep searching until a valid database block is found
+    infohog_a.SetMember(infohog.GetMember(0), infohog.GetMemberLen(0), 0);
+
+    GUIUndoMark undo_mark;
+    gxString undo_name = GUIObjectName(infohog);
+    GUIUndoBefore(child_frame, undo_name, undo_mark);
+    if(!infohog_a.FindObject()) { // This object does not exist
+      *(frame->statusWin) << "Merging object: " << rp->data.value[0].c_str() << "\n";
+      if(!infohog.WriteObject(0)) {
+	*(frame->statusWin) << "Could not add:" << rp->data.value[0].c_str()
+			    << " to the database" << "\n";
+	EchoDBError(child_frame->GetPOD(), frame->statusWin);
+	*(frame->statusWin) << "Exiting the merge operation" << "\n";
+	break;
+      }
+      GUIUndoAfter(undo_mark, undo_name, 0);
+      child_frame->GridFrame()->InsertCell(infohog);
+      imports++;
+      count++;
+      total_count++;
+      frame->spanel->status_gauge->SetValue(total_count);
+      continue;
     }
+
+    // An entry for this object already exists
+    if(updateall == 0) {
+      sbuf = wxString::FromUTF8(rp->data.value[0].c_str());
+      sbuf += " entry already exists.\nSelect your choice and click on OK";
+      ch = wxGetSingleChoiceIndex(sbuf, "Merging objects", CHArray, ch_array, parent);
+    }
+    if(updateall == 1) ch = UPDATE_ALL;
+    if(ch == QUIT_THIS || ch < 0) {
+      *(frame->statusWin) << "Merge canceled." << "\n";
+      break;
+    }
+    if(ch == UPDATE_SKIP) {
+      *(frame->statusWin) << "Skipping update for object: " << rp->data.value[0].c_str() << "\n";
+      total_count++;
+      frame->spanel->status_gauge->SetValue(total_count);
+      continue;
+    }
+    if(ch == UPDATE_ALL) updateall = 1;
+    updates++;
+    count++;
+    total_count++;
+    frame->spanel->status_gauge->SetValue(total_count);
+    if(!infohog_a.ReadObject()) {
+      *(frame->statusWin) << "Error reading object!" << "\n";
+      *(frame->statusWin) << rp->data.value[0].c_str() << " was not updated" << "\n";
+      continue;
+    }
+    *(frame->statusWin) << "Updating object: " << rp->data.value[0].c_str() << "\n";
+    if(infohog == infohog_a) continue; // Object has not changed
+    infohog_a.ChangeObject(infohog);
+    GUIUndoAfter(undo_mark, undo_name, 0);
+    grid_position = child_frame->GridFrame()->FindGridInsertPosition(infohog);
+    child_frame->GridFrame()->LoadCell(infohog, grid_position);
   }
+  }
+  EPDBWipeRecords(recs);
 
   child_frame->GetGrid()->EndBatch();
   child_frame->GridFrame()->RefreshGrid();
