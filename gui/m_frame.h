@@ -133,6 +133,7 @@ public: // Event handlers
 
   // Help menu functions event handlers
   void OnOpenOnlineHelp(wxCommandEvent& event);
+  void OnHelpContents(wxCommandEvent& event); // 11/26/2026
   void OnAbout(wxCommandEvent& event);
 
   // User menu

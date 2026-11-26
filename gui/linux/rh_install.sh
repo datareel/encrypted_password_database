@@ -148,5 +148,15 @@ if [ -f smartcard_list.sh ]; then
     chmod 755 ${HOME}/.encrypted_password_database/bin/smartcard_list.sh
 fi
 
+# 11/26/2026: The help pages for Help > Help Contents (docs/help in the
+# package). Not in docs/: that is the user's default document folder.
+if [ -f docs/help/index.html ]; then
+    echo "Installing the help pages"
+    /bin/rm -rf ${HOME}/.encrypted_password_database/help
+    /bin/mkdir -p ${HOME}/.encrypted_password_database/help
+    /bin/cp -fr docs/help/. ${HOME}/.encrypted_password_database/help/
+    chmod -R u=rwX,go= ${HOME}/.encrypted_password_database/help
+fi
+
 echo "Install complete"
 exit 0;

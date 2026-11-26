@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi User Access - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Multi User Access</h1>
+<article class="dr2-doc">
+You can grant other users access to an encrypted password database using an RSA public key or exported smart card cert file. 
+<br /><br />
+Using an RSA key or smart card eliminates the need to have a single shared password or symmetric key file. This allows for user groups to access the database with each user that has access bound to RSA key or smart card. 
+<br /><br />
+For automation systems and application accounts can be granted RSA key access so passwords can be retrieved from an encrypted database rather than storing passwords in scripts or configuration files. 
+<br /><br />
+To add authorized users to an encrypted database click on the Users menu and select Add User. This will display the Add User dialog:
+
+<br /><br />
+<img src="images/add_users_2026_104.png" />
+<br /><br />
+
+Enter the username of the user you are adding and choose how the user opens the database under Add with:
+<br /><br />
+<h4>RSA public key</h4>
+Click Browse and select the public key file the user has provided to you. Click Add User to add the user.
+<br /><br />
+
+<h4>Smart card in the reader, or an exported smart card cert</h4>
+With Smart card in the reader, choose the card's encryption certificate in the list of cards (read without a PIN). With Exported smart card cert, click Browse and select the cert file the user has provided to you (PEM or DER, such as a .cer file exported on Windows). Click Add User to add the user. No PIN is needed to add a user.
+<br /><br />
+To export the encryption cert of a card on Linux use the OpenSC pkcs11-tool (ID 03 is the Key Management cert):
+<br /><br />
+<pre>
+&gt; pkcs11-tool --read-object --type cert --id 03 -o mycert.der
+&gt; openssl x509 -inform DER -in mycert.der -out mycert.pem
+</pre>
+On Windows export the "Encryption - NAME" cert from certmgr.msc or ActivClient as a .cer file. From the command line:
+<br /><br />
+<pre>
+&gt; epdb_auth_tool --password --add-smartcard-cert --smartcard-cert-id=03 --add-username=myname mydb.ehd
+&gt; epdb_auth_tool --password --add-smartcard-cert-file=user.cer --add-username=user mydb.ehd
+</pre>
+See <a href="smart_card.html">Using Smart Cards</a> for the cert IDs and slots.
+<br /><br />
+<h4>Listing Users</h4>
+To list users with access to the database click on the Users Menu and select List users:
+<br /><br />
+<img src="images/users_menu_2026_104.png" />
+<br /><br />
+A status window will be displayed listing all the users and type of access. 
+<br /><br />
+<h4>Removing Users</h4>
+To remove a user from the database click on the Users menu and select Remove User, then choose the user in the list of the database's RSA key and smart card users. The last RSA key or smart card user can only be removed after opening the database with its password or key file. Removing a user does not revoke a database key the user may already have recovered: run epdb_auth_tool --rekey after (the <a href="command_builder.html">Command Builder</a> makes the command).
+<br /><br />
+<h4>Updating Users</h4>
+If a user gets a new smart card or RSA key you must remove the user and add them back. Add access for a new card before the old card expires, and keep a password or another user on every database. 
+
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/users.php">https://datareel.com/encrypted_password_database/help/users.php</a></span></p>
+</div></body></html>

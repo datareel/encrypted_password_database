@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using Smart Cards (DoD CAC, PIV, YubiKey) - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Using Smart Cards (DoD CAC, PIV, YubiKey)</h1>
+<article class="dr2-doc">
+A smart card can open an Encrypted Password Database: the database key is wrapped with the RSA key of the card's encryption cert, and only that card, with its PIN, can unwrap it. Since release 2026.102 the program supports smart cards on RHEL 8, 9 and 10 and 64-bit Windows, tested with a DoD CAC through ActivClient and OpenSC and with a YubiKey PIV key through OpenSC. A database given smart card access on Linux opens on Windows with the same card.
+<br /><br />
+
+<h4>Setup</h4>
+<b>Linux</b>: install OpenSC and start the PC/SC daemon:
+<br /><br />
+<pre>
+&gt; sudo dnf install opensc pcsc-lite pcsc-lite-ccid
+&gt; sudo systemctl enable --now pcscd
+</pre>
+The program uses the OpenSC PKCS#11 module /usr/lib64/opensc-pkcs11.so.
+<br /><br />
+<b>Windows</b>: for a DoD CAC install ActivClient, the program uses its module C:\Program Files\HID Global\ActivClient\acpkcs211.dll when it is installed. Otherwise install the 64-bit OpenSC (C:\Program Files\OpenSC Project\OpenSC\pkcs11\opensc-pkcs11.dll), which works for CAC and PIV cards and YubiKeys. ActivClient often does not see a YubiKey, use OpenSC for it.
+<br /><br />
+Use a different module with --smartcard-provider=path in epdb_auth_tool, in the GUI under Unlock Database &gt; Smart card &gt; Advanced, or with SC_modulePath in the configuration file ${HOME}/.encrypted_password_database/encrypted_password_database.cfg (%USERPROFILE%\.encrypted_password_database\encrypted_password_database.ini on Windows).
+<br /><br />
+
+<h4>Finding the slot and the cert ID without a PIN</h4>
+The GUI does this for you: the Unlock Database, Create Database and Add User dialogs list the cards with their reader slot, cert IDs, key type and size and PIN status, without the PIN and without a card login, and show a card soon after it is inserted:
+<br /><br />
+<img src="images/open_database_smart_card_2026_104.png" alt="The smart card list of the Unlock Database dialog" />
+<br /><br />
+On the command line fcrypt --smartcard-list lists the same, and fcrypt --smartcard-list --smartcard-match=cert.pem shows which card and cert ID hold a cert. The scripts below do it with OpenSC's pkcs11-tool.
+<br /><br />
+smartcard_list.bat (in the Windows package) and smartcard_list.sh (installed in ${HOME}/.encrypted_password_database/bin by rh_install.sh) list every reader slot, the card's label and PIN flags, and every cert and key on it with its ID, label and type. They never ask for the PIN.
+<br /><br />
+<pre>
+Slot 0 (0x0): Dell Smart Card Reader Keyboard
+  token label        : LAST.FIRST.MIDDLE.1234567890
+  token flags        : login required, token initialized, PIN initialized
+---- Certs and keys in slot ID 0x0 (--smartcard-slot=0x0), read without a PIN:
+Public Key Object; RSA 2048 bits
+  label:      KEY MAN pubkey
+  ID:         03
+Certificate Object; type = X.509 cert
+  label:      Certificate for Key Management
+  ID:         03
+</pre>
+Use the encryption (Key Management) cert:
+<br /><br />
+<div class="dr-tablewrap"><table border cellspacing=1 bordercolor="#000000" cellpadding="3">
+<tr><th>Module</th><th>Card</th><th>Cert ID</th></tr>
+<tr><td>OpenSC</td><td>CAC, PIV, YubiKey</td><td>03 ("Certificate for Key Management", YubiKey PIV slot 9D)</td></tr>
+<tr><td>ActivClient</td><td>CAC</td><td>the long hex ID of "Encryption - NAME", or label_Encryption - NAME</td></tr>
+</table></div>
+<br />
+Do not use 01 (PIV Authentication), 02 (Digital Signature) or 04 (Card Authentication). The cert ID can also be id_03, label_name, slot_N-id_03, slot_N-label_name or a "pkcs11:id=%03" URI. On the command line quote a label that has spaces:
+<br /><br />
+<pre>
+&gt; epdb_auth_tool --smartcard --smartcard-username=myname "--smartcard-cert-id=label_Encryption - LAST.FIRST.M.1234567890" --db-list mydb.ehd
+</pre>
+The card key must be RSA (DoD CACs use RSA 2048). EC keys (P-256 or P-384, found on some PIV cards and YubiKey slots) are refused.
+<br /><br />
+
+<h4>More than one card</h4>
+A CAC and a YubiKey both have a cert with ID 03 in OpenSC. With more than one card inserted a cert ID found on more than one card, or on no card, is refused and no PIN is sent; the message lists the slots. Select the card with its slot ID (the 0x number from smartcard_list): --smartcard-slot=0x4 in epdb_auth_tool, or choose the card in the GUI's card list. The GUI chooses a card for you only when one card can open the database (the card used the last time, or the only RSA card whose key size matches a smart card user of the database); with two cards that could match it chooses nothing and you pick one. Only the chosen slot is used.
+<br /><br />
+Planned for the next release (DBv3): each smart card user records the SHA-256 of its certificate's public key, so the exact card is chosen without a PIN even with several cards inserted. This release does not change the database format.
+<br /><br />
+
+<h4>Adding a card user</h4>
+Keep a password or another user on every database, and add access for a new card before the old card expires. Adding a card does not use the PIN.
+<br /><br />
+<pre>
+&gt; epdb_auth_tool --password --add-smartcard-cert --smartcard-cert-id=03 --add-username=myname mydb.ehd
+&gt; epdb_auth_tool --password --add-smartcard-cert-file=user.cer --add-username=user mydb.ehd
+&gt; epdb_auth_tool --list-users mydb.ehd
+</pre>
+The first command reads the cert from the card in the reader, the second uses a cert exported as PEM or DER (.cer). In the GUI check Smart card or token in File &gt; New Database (with a master password too), or use Users &gt; Add User with Smart card in the reader or Exported smart card cert.
+<br /><br />
+
+<h4>Opening a database with the card</h4>
+<pre>
+&gt; epdb_auth_tool --smartcard --smartcard-username=myname --smartcard-cert-id=03 --db-list mydb.ehd
+</pre>
+In the GUI choose Smart card in the Unlock Database dialog, check the chosen card (or choose it) and type its PIN. The username and the cert ID for a card that shows no certificate before login are under Advanced.
+<br /><br />
+
+<h4>PIN safeguards</h4>
+CAC and PIV cards lock after 3 wrong PINs, so:
+<ul>
+<li>The PIN is sent to the card once per database open and never retried. After any failed card login no more logins are made until the program is run again (the GUI must be restarted), not for the next database file and not by any fallback.</li>
+<li>The PIN is not sent when it is empty, too long (it is never cut short), has a control character such as a tab or carriage return, or is outside the card's PIN length.</li>
+<li>The card's PIN flags are read before the login. A locked PIN is refused. When the card reports one PIN try left or low PIN tries the GUI asks first (Cancel is the default, the PIN is only sent with Send the PIN) and epdb_auth_tool asks at a terminal, or needs --smartcard-allow-pin-count-low or --smartcard-allow-final-try. Some modules, possibly ActivClient, do not report the PIN tries, so no warning does not mean tries are left: check them with your card software first.</li>
+<li>After a wrong PIN the message says one PIN try was used and what the card reports about the tries left.</li>
+<li>Listing the cards (the GUI card list, fcrypt --smartcard-list) never logs in and never sends a PIN. Locked cards are shown but cannot be chosen.</li>
+</ul>
+
+<h4>Troubleshooting</h4>
+<ul>
+<li>No card found in a remote desktop session: with smart card redirection on in the RDP client (Local Resources, More, Smart cards) programs in the session see only the client computer's cards, not the readers of the remote computer or VM. Turn it off, or use the computer's console.</li>
+<li>"the cert ID was found on 2 cards": select the card with --smartcard-slot, or choose it in the GUI's card list.</li>
+<li>"EC keys are not supported": use an RSA cert of the card.</li>
+<li>A YubiKey is not seen on Windows: set SC_modulePath (or --smartcard-provider) to the OpenSC module.</li>
+<li>Check the PKCS#11 module in use in the GUI with Help/About.</li>
+</ul>
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/smart_card.php">https://datareel.com/encrypted_password_database/help/smart_card.php</a></span></p>
+</div></body></html>

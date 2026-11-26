@@ -152,7 +152,7 @@ line tool can make a database (`--create-db`) and name its columns
 | --- | --- | --- |
 | GUI | `~/.encrypted_password_database/bin/encrypted_password_database` | `encrypted_password_database.exe` (setup: `C:\Program Files\DataReel\Encrypted Password Database`, 32-bit: `C:\Program Files (x86)\...`) |
 | Command line tool | `~/.encrypted_password_database/bin/epdb_auth_tool` | `epdb_auth_tool.exe` |
-| User folder | `~/.encrypted_password_database` (mode 700; `bin`, `data`, `keys`, `certs`, `backups`, `logs`, `docs`) | `%USERPROFILE%\.encrypted_password_database` |
+| User folder | `~/.encrypted_password_database` (mode 700; `bin`, `data`, `keys`, `certs`, `backups`, `logs`, `docs`, `help` (2026.108 and later, the installed help pages)) | `%USERPROFILE%\.encrypted_password_database` |
 | GUI settings | `encrypted_password_database.cfg` in the user folder | `encrypted_password_database.ini` in the user folder |
 | Database | `name.ehd` (data) and `name.ehx` (index), always together | same |
 | During a save | `name.ehd.jnl` (the journal, kept while the database is open for writing and removed when it is closed); `name.change.ehd`/`.ehx` during a command line change | same, plus `name.ehd.lock` (the writer lock) |
@@ -205,7 +205,9 @@ under `~/tmp` and never use any other database.
 Every release bumps `version.txt`, `version_str` and `release_date` in
 `console/epdb_auth_tool.cpp`, `release_date` in `gui/p_config.cpp`,
 `gui/epdb_version.h`, `AppVersion` and `AppVersionFile` in
-`gui/msvc/installer/epdb.iss`, and the README.
+`gui/msvc/installer/epdb.iss`, and the README, and runs
+`python3 docs/make_help_html.py ../websites` after the web site help
+pages are updated (the installed help in `docs/help`).
 
 ## 4. New install
 

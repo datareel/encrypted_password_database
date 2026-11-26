@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source Code Builds For Windows - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Source Code Builds For Windows</h1>
+<article class="dr2-doc">
+<pre>
+For Windows the current release supports Microsoft Visual Studio 2022 or 2026. 
+
+For instructions on how to install Microsoft Visual Studio 2022 please
+see the following readme file: <a href="README_VisualStudio_2022.txt">README_VisualStudio_2022.txt</a>
+
+For instructions on how to install Microsoft Visual Studio 2026 please
+see the following readme file: <a href="README_VisualStudio.txt">README_VisualStudio.txt</a>
+
+The Windows build requires the OpenSSL library. 
+
+For instructions on how to build OpenSSL for Windows please see the
+following readme file: <a href="README_windows_openssl.txt">README_windows_openssl.txt</a>
+
+The Windows build requires wxWidgets 3.3.4, built as static libraries with the dynamic runtime (SHARED=0 RUNTIME_LIBS=dynamic), x64 in 3plibs\wxWidgets64-3.3.4 and x86 in 3plibs\wxWidgets32-3.3.4. nmake WXVER=324 still builds with wxWidgets 3.2.4.
+
+For instructions on how to build wxWidgets for Windows please see the
+following readme file: <a href="README_windows_wxwidgets.txt">README_windows_wxwidgets.txt</a>
+
+For instructions on how to build Windows 11 or 2025 server development
+VM please see the following readme file: <a href="README_windows_setup.txt">README_windows_setup.txt</a>
+
+To build the Windows executables download the latest source code release from the
+<a href="https://datareel.com/downloads/encrypted_password_database/">downloads page</a>. In the Windows build example below this document will
+assume we placed the code on a data drive in a git directory.  
+
+On the data drive change your directory to the
+encrypted_password_database build subdirectory:
+
+&gt; E:
+&gt; cd E:\git\encrypted_password_database
+
+Setup your Visual Studio environment for a 64-bit build (the default):
+
+&gt; cd  E:\git\encrypted_password_database\env
+&gt; msvc64_vs2026.bat
+
+The makefiles use msvc64.env for 64-bit builds. Edit it to setup the
+path to your OpenSSL 3.5.x LTS, ZLIB, and wxWidgets builds:
+
+&gt; notepad msvc64.env
+
+# Setup path to ZLIB
+ZCODE_DIR = ../../../../3plibs/zlib64-1.3.1
+
+# Setup path to OPENSSL library
+OPENSSL_DIR = ../../../../3plibs/openssl64
+
+# wxWidgets 3.3.4 by default, nmake WXVER=324 for 3.2.4
+WXDIR = ../../../../3plibs/wxWidgets64-3.3.4
+
+Smart card support is on (SMARTCARD_DEMACS = -D__ENABLE_SMART_CARD__),
+it loads ActivClient or OpenSC at run time and needs no extra libraries.
+The program icon, version information and the manifest (version 6 common
+controls and per-monitor DPI awareness) are built in from
+gui\encrypted_password_database.rc.
+
+To build the Windows GUI:
+
+&gt; cd  E:\git\encrypted_password_database\gui\msvc
+
+Run nmake to build the executable:
+ 
+&gt; nmake
+
+To run the Windows program: 
+
+&gt; encrypted_password_database.exe
+
+This is a standalone EXE file that can be ran on any Windows system   
+with no installer needed.
+
+To build the Windows console program:
+
+&gt; cd  E:\git\encrypted_password_database\console\msvc
+
+Run nmake to build the executable:
+ 
+&gt; nmake
+
+</pre>
+
+<h3>Source Code Builds For Linux</h3>
+Building the Encrypted Password Database GUI on RHEL 10 needs a static wxWidgets 3.3.4 build (gtk3, built with -fPIC so the program is a PIE) in ${HOME}/3plibs/wxWidgets-3.3.4_epdb_rhel10, see <a href="#wxwidgetsBuild">Building wxWidgets</a>. The RHEL 8 and 9 builds still use wxWidgets 3.2.4. To download the wxWidgets source code please visit the wxWidgets home page:
+<br /><br />
+<a href="https://www.wxwidgets.org">https://www.wxwidgets.org</a>
+<br /><br />
+<a href="#wxwidgetsBuild">Building wxwidgets</a>
+<br /><br />
+<h4>Building the Encrypted Password Database Program</h4>
+To build the latest release of the Encrypted Password Database:
+<br /><br />
+<pre>
+&gt; mkdir -pv ${HOME}/git
+&gt; wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database-&lt;version&gt;.tar.gz
+&gt; tar xzf encrypted_password_database-&lt;version&gt;.tar.gz
+&gt; mv encrypted_password_database-&lt;version&gt; encrypted_password_database
+&gt; cd encrypted_password_database
+</pre>
+The RHEL 10 GUI build takes the wxWidgets flags from ${HOME}/3plibs/wxWidgets-3.3.4_epdb_rhel10/bin/wx-config (env/wx3.3.4_rhel10.env). Use another wxWidgets 3.3 build with make WX_CONFIG=/path/to/bin/wx-config, or build with wxWidgets 3.2.4 with make WXVER=324 (WXSRCDIR = $(HOME)/3plibs/wxWidgets-3.2.4 in env/linux.env).
+<br /><br />
+<pre>
+&gt; cd ${HOME}/git/encrypted_password_database/gui/linux
+&gt; vi makefile
+
+        make PROJECT=encrypted_password_database FINAL=1 64BITCFG=1 RHEL=10 LIBRARIES="-lXxf86vm -lSM -lICE" -f ../../env/linux.mak
+
+install:
+        ./install.sh
+
+clean:
+        make PROJECT=encrypted_password_database FINAL=1 64BITCFG=1 RHEL=10 -f ../../env/linux.mak clean
+</pre>
+RHEL 10 is the default build. On RHEL 8 or 9 use makefile_rhel8 or makefile_rhel9 instead, for example: make -f makefile_rhel9
+<br /><br />
+Run the make to build the GUI
+<br /><br />
+<pre>
+&gt; make
+</pre>
+Set up the build environment for the command line utility build:
+<br /><br />
+<pre>
+&gt; cd ${HOME}/git/encrypted_password_database/console/linux
+&gt; cat makefile
+
+SMARTCARD_DEMACS = -D__ENABLE_SMART_CARD__ -D__RHEL10__
+</pre>
+The default makefile is for RHEL 10, use makefile_rhel8 or makefile_rhel9 on RHEL 8 or 9. Smart card support is turned on in every makefile. RHEL 9 and 10 load the card's PKCS#11 module directly, RHEL 8 uses the OpenSSL pkcs11 engine.
+<br /><br />
+Run the make to build the command line utility programs:
+<br /><br />
+<pre>
+&gt; make
+</pre>
+
+<a name="wxwidgetsBuild"><h4>Building wxWidgets</h4></a>
+<pre class="dr2-text">Static wxWidgets 3.3.4 for the RHEL 10 GUI (gtk3, -fPIC):
+
+&amp;gt; mkdir -p ${HOME}/3plibs/build &amp;&amp; cd ${HOME}/3plibs/build
+&amp;gt; wget https://github.com/wxWidgets/wxWidgets/releases/download/v3.3.4/wxWidgets-3.3.4.tar.bz2
+&amp;gt; tar xjf wxWidgets-3.3.4.tar.bz2
+&amp;gt; mkdir wx334_epdb_gtk3_static &amp;&amp; cd wx334_epdb_gtk3_static
+&amp;gt; ../wxWidgets-3.3.4/configure --prefix=${HOME}/3plibs/wxWidgets-3.3.4_epdb_rhel10 \
+    --disable-shared --with-gtk=3 --disable-webview --disable-mediactrl \
+    --without-opengl --without-libnotify --without-sdl \
+    --with-libpng=builtin --with-libjpeg=builtin --with-libtiff=builtin \
+    --with-regex=builtin --with-expat=builtin --with-zlib=builtin \
+    CFLAGS=&quot;-fPIC -O2&quot; CXXFLAGS=&quot;-fPIC -O2&quot;
+&amp;gt; make -j$(nproc)
+&amp;gt; make install
+
+For Windows see README_windows_wxwidgets.txt (x64 and x86, static,
+RUNTIME_LIBS=dynamic, Visual Studio 2026).
+
+</pre>
+
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/build.php">https://datareel.com/encrypted_password_database/help/build.php</a></span></p>
+</div></body></html>

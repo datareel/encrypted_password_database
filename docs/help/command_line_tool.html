@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encrypted Password Database Command Line Tool - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Encrypted Password Database Command Line Tool</h1>
+<article class="dr2-doc">
+The encrypted password database command line tool is used to check database stats, add authorized used in batch mode, and for retrieving encrypted information. The command line tool can be to automate the distribution of usernames and passwords to scripts and embedded applications. Scripts and embedded applications that are currently accessing passwords in plain text files can use the encrypted password database command line tool to get password from and encrypted database file. This eliminates storing authentication information in text files or scripts and gives you a centrally managed password database making application password changes much easier to manage.
+<br /><br />
+To run the encrypted password database command line tool  from the default installation location:
+<br /><br />
+<pre>
+&gt; ${HOME}/.encrypted_password_database/bin/epdb_auth_tool --help
+</pre>
+This will display the following help menu:
+<br /><br />
+<pre>
+DB authentication methods:
+          --key=aes_key (Use a key file for symmetric file decryption)
+          --password (Use a password for symmetric file decryption, prompts for the password)
+          --password-file=file (Read the password from the first line of a file only you can read)
+          --password-fd=n (Read the password from the first line of open file descriptor n)
+          --rsa-key (Use a private RSA key file for decryption)
+          --rsa-key-passphrase=pass (Passphrase for private RSA key, visible to other users, not recommended)
+          --rsa-key-passphrase-file=file (Read the private RSA key passphrase from a file only you can read)
+          --rsa-key-passphrase-fd=n (Read the private RSA key passphrase from open file descriptor n)
+          --rsa-key-username=name (Username that owns the private RSA key, defaults to current user)
+          --smartcard (Use a smart card for decryption)
+          --smartcard-pin=pin (Smart card PIN, visible to other users, not recommended)
+          --smartcard-pin-file=file (Read the smart card PIN from a file only you can read)
+          --smartcard-pin-fd=n (Read the smart card PIN from open file descriptor n)
+          --smartcard-username=name (Username assigned to the smart card cert, defaults to current user)
+          --smartcard-allow-pin-count-low (Send the PIN when the card reports low PIN tries, asks first if interactive)
+          --smartcard-allow-final-try (Send the PIN when the card reports one try left, a wrong PIN locks the card)
+                 The PIN is sent at most once per run, it is never retried after a failure
+                 List the cards, slots and cert IDs without a PIN with smartcard_list.sh or smartcard_list.bat
+
+Smart card settings:
+          --smartcard-cert-id=01 (Set the ID number for the smartcard cert)
+                 Also id_01, label_name, slot_N-id_01, slot_N-label_name or "pkcs11:id=%01"
+          --smartcard-provider=/usr/lib64/opensc-pkcs11.so (Set the smartcard PKCS#11 module)
+          --smartcard-slot=N (Use only the card in PKCS#11 slot N, decimal or 0x hex, see pkcs11-tool --list-slots)
+
+DB add user functions:
+          --add-rsa-key (Add access to database for another users public RSA key)
+          --add-smartcard-cert (Add access to database for the smart card in the reader, uses --smartcard-cert-id)
+          --add-smartcard-cert-file=file.pem (Add access to database for another users exported smart card cert)
+          --add-username (Username being added for public RSA key file or smart card cert)
+
+DB no-auth stat functions:
+          --db-stats (Display database stats and exit)
+          --list-users (List the users with RSA key of Smart Card cert access and exit)
+
+DB format functions:
+          --upgrade-db (Upgrade a v1 database to format v2, after a backup copy)
+          --reseal-db (Accept the current contents of a v2 database that fails its integrity check)
+
+DB authenticated functions:
+          --db-config (Display database config and exit)
+          --db-list (List database stdout, defaults to tab delimited output)
+          --db-find-key=name (Search the database for a key name and list output to stdout)
+          --db-find-all-key=name (Search for all matching key names and list output to stdout)
+          --delimiter="," (Set the list delimiter to comma or other value)
+          --csv (List in RFC 4180 CSV format, comma delimited unless --delimiter is given)
+          --field=n (List only field n of each record, 1 is the key name, values are not quoted)
+          --null (With --field, end each value with a NUL character instead of a newline)
+          --filter-char (Set a character to filter from list output)
+          --replace-char (Set a character to replace in list output)
+          --replace-char-with (Set the replacement character to replace in list output)
+</pre>
+
+<h4>Smart Card Example</h4>
+List the cards and cert IDs without a PIN with smartcard_list.sh (Linux) or smartcard_list.bat (Windows), add your card to a database you can open with a password, then open it with the card:
+<br /><br />
+<pre>
+&gt; epdb_auth_tool --password --add-smartcard-cert --smartcard-cert-id=03 --add-username=myname mydb.ehd
+&gt; epdb_auth_tool --smartcard --smartcard-username=myname --smartcard-cert-id=03 --db-list mydb.ehd
+</pre>
+With more than one card inserted add --smartcard-slot=N. The PIN is sent once and never retried; if the card reports low PIN tries or one try left the tool stops unless you give --smartcard-allow-pin-count-low or --smartcard-allow-final-try. See <a href="smart_card.html">Using Smart Cards</a>.
+<br /><br />
+<a name="AutomationExample"><h4>BASH Script Example for Password Automation</h4></a>
+For this example we will assume the system administrator used the Encrypted Password Database GUI to create a database named admin_passowrds and has added the Title, Username, and Password for the application account used in this example. The location of the encrypted database file for this example is on a NFS mounted home directory that all the application servers have access to and are mounted to the NFS home directory. For example:
+<br /><br />
+/home/admins/.encrypted_password_database/docs
+<br /><br />
+Where /home/admins is our NFS mounted home directory on all the application servers. And the database file is:
+<br /><br />
+/home/admins/.encrypted_password_database/docs/admin_passwords.ehd
+<br /><br />
+All system admins are in the designated system admin group and the system admin group has read/write permissions to the encrypted database files.
+<br /><br />
+From the Encrypted Password Database GUI or EPDB command line tool each system administrator will access the database using their smart card or RSA key. If a master password or master symmetric encryption key was used to create the database the password or key method can be used for access.
+<br /><br />
+On the application server as root a system administrator will need to create application keys used to give the application access to the admin_passwords database. In this example we will be setting up application keys that allow admin scripts to get an application password needed for authentication. On the server run the following commands to generate the RSA keys:
+<br /><br />
+
+<pre>
+> sudo -i
+# mkdir -pv /etc/pki/epdb/private /etc/pki/epdb/pub
+# chmod 700 /etc/pki/epdb/private
+# openssl genrsa -out /etc/pki/epdb/private/idm_private_key.pem 2048
+# chmod 400 /etc/pki/epdb/private/idm_private_key.pem
+# openssl rsa -in /etc/pki/epdb/private/idm_private_key.pem -outform PEM -pubout -out /etc/pki/epdb/pub/idm_public_key.pem
+</pre>
+
+After creating the RSA keys on the application server copy the public key to shared admins home directory:
+<br /><br />
+
+<pre>
+> mkdir -pv /home/admins/.encrypted_password_database/keys
+> cp /etc/pki/epdb/pub/idm_public_key.pem /home/admins/.encrypted_password_database/.
+</pre>
+
+Using the Encrypted Password Database GUI or EPDB command line tool the system administrator will need to open the admin_password database and add the public application key as an authorized user. For this example let’s assume a master password was used to create the admin_passwords database. Using the EPDB command line tool the system administrator that has the master password can add the application key using the following command:
+<br /><br />
+
+<pre>
+> EPDB_AUTH_TOOL=/home/admins/.encrypted_password_database/bin/epdb_auth_tool
+> PASSWORD_DATABASE=/home/admins/.encrypted_password_database/docs/admin_passwords.ehd
+> ${EPDB_AUTH_TOOL} --password --add-rsa-key=/home/admins/.encrypted_password_database/idm_public_key.pem --add-username=idm_admin ${PASSWORD_DATABASE}
+</pre>
+
+After adding the application key the scripts on the application server can be modified to get the application password from the encrypted database file. On the application server use the following BASH script example to get a password needed for authentication:
+<br /><br />
+
+<pre>
+> sudo -i
+# cd /root/idm_admin_scripts
+# vi get_users.sh
+</pre>
+NOTE: In the above example we are assuming a get_user.sh script is an existing script requiring authentication to perform a task. In the script add:
+<br /><br />
+
+<pre>
+export EPDB_AUTH_TOOL=/home/admins/.encrypted_password_database/bin/epdb_auth_tool
+export PASSWORD_DATABASE=/home/admins/.encrypted_password_database/docs/admin_passwords.ehd
+idm_pw=$(${EPDB_AUTH_TOOL} --rsa-key=/etc/pki/epdb/private/idm_private_key.pem --rsa-key-username=idm_admin --db-find-key="IDM Admin" ${PASSWORD_DATABASE} | awk -F'\t' '{ print $3 }')
+
+# use the password and clear the variable
+echo "${idm_pw}" | kinit admin
+idm_pw="000000000000000000000000000000"
+
+...
+
+</pre>
+
+In the above example a private RSA key in a secure location is used to access the encrypted database and search for the title "IDM Admin" where the password is in the third column. The BASH script gets the password, authenticates, and clears the variable used to store the password after all authentication routines have been completed. 
+
+<br /><br />
+<h3>Release 2026.103: records, key management, logs and automation</h3>
+Field values are read from stdin, <code>--record-fd</code> or <code>--record-file</code>, never from the command line:
+<pre>
+$ printf 'username=alice\npassword=S3cret\n' | epdb_auth_tool --password-file=pw --add-record="My Bank" db.ehd
+$ printf 'password=N3w\n' | epdb_auth_tool --password-file=pw --update-record="My Bank" db.ehd
+$ epdb_auth_tool --password-file=pw --delete-record="My Bank" --yes db.ehd
+$ epdb_auth_tool --password-file=pw --non-interactive --get-field="My Bank:password" db.ehd
+$ epdb_auth_tool --password-file=pw --show-record="My Bank" --json db.ehd
+$ epdb_auth_tool --password-file=pw --export=json --output-file=backup.json db.ehd
+$ epdb_auth_tool --password-file=pw --import --record-file=backup.json --dry-run db.ehd
+</pre>
+Key management: <code>--remove-user=name</code> removes an RSA key or smart card user, and <code>--rekey</code> gives the database a new master key and rewraps every kept user with their public key (no card login). The rekey input lists every user, for example <code>rsa:alice=alice_pub.pem</code> and <code>smartcard:card=card</code>; anything missing is listed and nothing is changed:
+<pre>
+$ epdb_auth_tool --password-file=pw --remove-user=bob db.ehd
+$ printf 'rsa:alice=%s\n' $HOME/keys/alice_pub.pem | epdb_auth_tool --password-file=pw --rekey db.ehd
+</pre>
+Access logs (off by default): <code>--access-log</code> writes a tamper evident per-user log, <code>--access-log-in-file=on</code> keeps the last 160 entries encrypted in the database, and <code>--show-access-log</code> and <code>--verify-access-log</code> list and check them. <code>--check-version</code> finds old v1 databases (exit code 5). Optional <code>--self-destruct=on</code> destroys the records after too many failed opens (default 5).
+<br /><br />
+For scripts: <code>--non-interactive</code>, <code>--quiet</code>, <code>--json</code>, <code>--dry-run</code>, <code>--lock-timeout</code>, and exit codes 0 ok, 1 usage or other error, 2 the credential did not open the database, 3 not found, 4 locked by another writer, 5 v1 database found, 6 destroyed by self-destruct, 7 read or write error. With AWS Secrets Manager:
+<pre>
+$ aws secretsmanager get-secret-value --secret-id epdb/pw --query SecretString --output text | epdb_auth_tool --password-fd=0 --non-interactive --get-field="My Bank:password" db.ehd
+</pre>
+See the README for the record JSON format, the rekey input, the access log format and self-destruct.
+<br /><br />
+<h3>Release 2026.108: new databases and column names</h3>
+<code>--create-db[=name]</code> makes a new database (format v2, mode 600) unlocked with <code>--password</code>, <code>--password-file</code> or <code>--key</code>; the name defaults to the file name. Add RSA and smart card users with <code>--add-rsa-key</code> or <code>--add-smartcard-cert</code> in the same command or later. <code>--column-name=field:name</code> names a column of a new or an existing database (field 1 to 8, the field name or the current column name; repeat it for more), <code>--default-column-names</code> restores the default names and <code>--list-columns</code> lists them (with <code>--json</code> too):
+<pre>
+$ epdb_auth_tool --password-file=pw.txt --create-db="Team logins" --column-name="notes:Comments" --column-name=7:URL team.ehd
+$ epdb_auth_tool --password-file=pw.txt --column-name="Comments:Notes" team.ehd
+$ epdb_auth_tool --password-file=pw.txt --list-columns --json team.ehd
+</pre>
+The columns keep their meaning (the password columns stay masked), and <code>--get-field</code>, record input and import accept the standard field names as well as the custom ones.
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/command_line_tool.php">https://datareel.com/encrypted_password_database/help/command_line_tool.php</a></span></p>
+</div></body></html>

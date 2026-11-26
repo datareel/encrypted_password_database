@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command Builder - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Command Builder</h1>
+<article class="dr2-doc">
+Tools &gt; Command Builder shows the <a href="command_line_tool.html">epdb_auth_tool</a> command for a task, for scripts and automation. The Copy as command button of the details pane opens it for the selected record.
+<br /><br />
+<img src="images/command_builder_2026_104.png" alt="The Command Builder" />
+<br /><br />
+Choose the operation (add, update, delete or show a record, get one field, database information, list, export, import, merge, change or generate a password, add or remove a user, rekey, check the format version, show or verify the access log) and fill in its options. The database and the way it was unlocked are filled in from the open database. The command for bash (Linux), PowerShell and cmd.exe (Windows) is updated as you type, with the documented exit codes below it.
+<br /><br />
+Passwords, PINs and passphrases are never put on the command line, where other users could see them. The command reads them with the -file= options from a file only you can read, or with the -fd=0 options from a pipe, for example from AWS Secrets Manager. Record values are read from --record-file or stdin. The notes under the command say how to supply each one.
+<br /><br />
+Copy copies the command line. Save as Script saves the script with the notes as comments (only you can read and run it on Linux). Test with --dry-run runs the command with --dry-run on a copy of the database, for the operations that have it; it is not offered for smart cards or for secrets from a pipe.
+<br /><br />
+On Windows, epdb_auth_tool reads its arguments in the system code page: the builder warns about file names or values with characters outside plain ASCII. PowerShell cannot pass a value with a double quote, an empty value or a quoted value that ends in a backslash, and cmd.exe cannot pass a double quote or a line break; the builder tells you when a value cannot be passed safely.
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/command_builder.php">https://datareel.com/encrypted_password_database/help/command_builder.php</a></span></p>
+</div></body></html>

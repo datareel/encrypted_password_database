@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opening an existing database - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Opening an existing database</h1>
+<article class="dr2-doc">
+To open an existing database click Open on the toolbar, select Open Database from the File menu or press Ctrl+O. The Unlock Database dialog asks for the database file and how to unlock it:
+<br /><br />
+<img src="images/open_database_2026_104.png" alt="The Unlock Database dialog with the password method" />
+<br /><br />
+Choose the database file with Browse, type its name (it can start with ~/ or $HOME/), or pick one of your recent databases from the list. Then choose one way to unlock it under Unlock with: Password, Key file, Private key or Smart card. Only the fields of that method are shown, so methods are never mixed. The method and the names you used the last time are remembered for each database (no password, key, PIN or passphrase is kept).
+<br /><br />
+When a database is created using only a password or symmetric key only the user that knows the password or has the symmetric key will be able to open the database. When a database is created using only RSA keys or smart cards there is no password or key file that opens it. Database files can have additional users authorized for access, see <a href="users.html">Multi User Access</a>. To display the user list click on the Users menu and select List Users.
+<br /><br />
+
+<h4>Password</h4>
+Type the database password and press Enter or click Unlock. The eye button shows what you typed.
+<br /><br />
+
+<h4>Key file</h4>
+Click Browse and select the symmetric encryption key file, then click Unlock. The key file must be readable only by you.
+<br /><br />
+
+<h4>Private key</h4>
+Enter your username, click Browse to select your private RSA key file and type the key passphrase (leave it empty if the key has none), then click Unlock.
+<br /><br />
+
+<h4>Smart card</h4>
+The dialog lists the smart cards in your readers with their slot, cert ID, key type and size and PIN status, without asking for the PIN or logging in to a card. A card inserted while the dialog is open shows up after a moment, or click Rescan.
+<br /><br />
+<img src="images/open_database_smart_card_2026_104.png" alt="The Unlock Database dialog with the smart card list" />
+<br /><br />
+A card is chosen for you only when one card can open the database: the card used the last time, or the only RSA card whose key size matches a smart card user of the database. With two cards that could match (for example a CAC and a YubiKey, both with cert ID 03) nothing is chosen and you pick the card. Locked cards and EC keys are shown but cannot be chosen. Type the PIN of the card named above the PIN field and click Unlock. The username, the cert ID for a card that shows no certificate before login and the PKCS#11 module are under Advanced, see <a href="smart_card.html">Using Smart Cards</a>.
+<br /><br />
+The PIN is sent to the card once. If the card refuses the PIN no more smart card logins are made until the program is restarted, so a wrong PIN is never sent again by mistake. If the card reports one PIN try left or low PIN tries the program asks before sending the PIN, and Cancel is the default:
+<br /><br />
+<img src="images/smart_card_pin_warning_2026_104.png" alt="The smart card PIN warning" />
+<br /><br />
+Check the PIN tries left with your card software (for example ActivClient) first, CAC cards lock after 3 wrong PINs.
+<br /><br />
+
+<h4>Working with open database files</h4>
+Each open database is a tab with its records in a grid, a search box above it and the details of the selected record on the right (on Windows and Linux alike; on Windows the Window menu also lists the open databases, and Ctrl+Tab or Ctrl+F6 go to the next one). The title bar names the database in front:
+<br /><br />
+<img src="images/encrypted_password_database_2026_104.png" alt="The main window with a database open" />
+<br /><br />
+See <a href="records.html">Working with Records</a>. The status bar shows how the database was unlocked, the number of records, the database format and when the program locks the open databases after no activity (File &gt; Lock or Ctrl+Shift+L locks them at once). After a lock the main window is empty and a small window says why, for example "Locked after 15 minutes with no activity, open the database again.", with an Open Database button (2026.108 and later). The minutes are set in Preferences, Security, see <a href="default_document_directory.html">Preferences</a>.
+<br /><br />
+Several databases can be open at once. Each keeps its own key and its own column names, also while an import, merge, backup, export, print or find runs in one of them and you click another (fixed in 2026.108: in older releases keep one database open during those operations).
+<br /><br />
+This is a persistent object oriented database. All additions, changes, or deletions are a direct write to the database. So there are no changes to save as there are no in-memory copies of the database. When you edit an item on the grid or from a dialog the data is encrypted and written directly to the database.
+<br /><br />
+<h4>Rebuilding the index</h4>
+A database whose titles have accents or other alphabets and that was last written by the Windows version 2026.103 or older can have an index that misses some records when they are searched for by title (edit, delete and find do not find them, although they are listed). The records are not damaged. When such a database is opened the program says how many records are affected and offers to rebuild the index:
+<br /><br />
+<img src="images/rebuild_index_prompt_2026_104.png" alt="The rebuild index question" />
+<br /><br />
+Rebuild the index makes the index again from the records, which are not changed, and keeps the old index as a backup copy next to the database (name.ehx.backup-date-time). Not now leaves it; File &gt; Rebuild Database does the same later. A database with self-destruct on, or files that cannot be written, gets a message only. On the command line: epdb_auth_tool --rebuild-index db.ehd, and --db-info shows "Index order: OK" or "needs rebuild".
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/open.php">https://datareel.com/encrypted_password_database/help/open.php</a></span></p>
+</div></body></html>

@@ -192,6 +192,7 @@ enum {
   WXAPPFW_HELP_HOMEPAGE, // Display this program's WWW home page 
   WXAPPFW_HELP_ABOUT,    // Display information about this program 
   WXAPPFW_HELP_ONLINE,   // Invoke online help
+  WXAPPFW_HELP_CONTENTS, // 11/26/2026: The help installed with the program
 
   // 10/25/2026: Security timers and view settings
   WXAPPFW_CLIPBOARD_TIMER,     // Clears copied values from the clipboard

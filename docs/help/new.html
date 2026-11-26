@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Creating a new database - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Creating a new database</h1>
+<article class="dr2-doc">
+To create a new database click on New on the toolbar, select New Database from the File menu or press Ctrl+N:
+<br /><br />
+<img src="images/encrypted_password_database_blank_2026_104.png" /> 
+<br /><br />
+
+This will open the Create Database dialog
+<br /><br />
+<img src="images/create_new_database_2026_104.png" />
+<br /><br />
+
+Type a name for the new database and choose the folder (your default documents folder unless you change it with Browse). The full path of the new file is shown under the folder. A database with that name must not exist in the folder.
+<br /><br />
+Under Protect with, check the ways the database can be unlocked. The summary at the bottom of the dialog lists them. A database has a master password or a key file, and any number of RSA key and smart card users:
+<br /><br />
+
+<h4>Master password</h4>
+This will create a new database using a password. When you open the database you will need to use the password set here. Type it in Password and again in Confirm. The meter shows how strong it is, and Generate makes a random password (shown so you can store it). Click Create to create the new database.
+<br /><br />
+
+<h4>Key file</h4>
+Key file can be checked when Master password is not, a database uses one or the other.
+<br /><br />
+A symmetric encryption key file is used to both encrypt and decrypt the database. When using a key file you have to be careful that no other user will have access to the key file. As best practice key files are kept in encrypted volumes or stored on a separate device. To create a key file:
+<br /><br />
+<pre>
+> mkdir ~/.keys
+> chmod 700 ~/.keys
+> cd ~/.keys
+> dd if=/dev/urandom of=master.key bs=128 count=1
+> chmod 400 master.key
+</pre>
+To use the key file check Key file, click Browse, navigate to your keys directory and select the master.key file. Click Create to create the new database.
+<br /><br />
+<h4>RSA public key</h4>
+RSA keys allow you to use asymmetric encryption where your public key is used to encrypt the database and your private key is used to decrypt the database. When using RSA keys it is very important that you always passphrase protect your private key and be careful that no other user will have access to your private key key file.
+<br /><br />
+When using an RSA key you must provide a user name for the key. When creating a new database this should default to the username you are logged in as.
+<br /><br />
+To create a public and private key pair:
+<br /><br />
+<pre>
+> mkdir ${HOME}/.keys
+> chmod 700 ${HOME}/.keys
+> openssl genrsa -aes256 -out ${HOME}/.keys/private.pem 2048
+> chmod 400 ${HOME}/.keys/private.pem
+> openssl rsa -in ${HOME}/.keys/private.pem -outform PEM -pubout -out ${HOME}/.keys/public.pem
+</pre>
+To use your RSA public key check RSA public key, enter the username, click Browse and select your public key file. Click Create to create the new database. With no master password or key file, only the RSA key and smart card users can open the database.
+<br /><br />
+If you want to use your SSH-RSA key pair to encrypt the database you must make a copy of your public SSH-RSA key in a PEM format:
+<br /><br />
+<pre>
+> ssh-keygen -f ~/.ssh/id_rsa.pub -m 'PKCS8' -e > ~/.ssh/id_rsa_pub.pem
+</pre>
+Your private SSH-RSA key should already be in PEM format and passphrase protected. If your private SSH-RSA key is not passphrase protected run the following command to add a passphrase:
+<br /><br />
+<pre>
+> ssh-keygen -p -f ${HOME}/.ssh/id_rsa -e -m PEM
+</pre>
+<h4>Smart card or token</h4>
+Check Smart card or token and choose the card's encryption certificate in the list of cards (the list reads the cards without a PIN). Enter the username, it defaults to the username you are logged in as. Also use a master password, so the database can still be opened if the card is lost or locked.
+<br /><br />
+Use the encryption (Key Management) cert of the card:
+<br /><br />
+<pre>
+Module       Card                 Cert ID
+OpenSC       CAC, PIV, YubiKey    03  ("Certificate for Key Management", YubiKey PIV slot 9D)
+ActivClient  CAC                  the long hex ID of "Encryption - NAME",
+                                  or label_Encryption - NAME
+</pre>
+Do not use 01 (PIV Authentication), 02 (Digital Signature) or 04 (Card Authentication). The card key must be RSA, EC keys are not supported.
+<br /><br />
+The program loads the card's PKCS#11 module directly, no OpenSSL engine is needed. On Linux it uses OpenSC (/usr/lib64/opensc-pkcs11.so). On Windows it uses ActivClient when it is installed, otherwise OpenSC. A different module can be chosen in the Unlock dialog under Smart card &gt; Advanced, or in the configuration file:
+<br /><br />
+<pre>
+&gt; vi ${HOME}/.encrypted_password_database/encrypted_password_database.cfg
+
+# Smart card settings
+SC_modulePath = /usr/lib64/opensc-pkcs11.so
+SC_cert_id = 03
+# PKCS#11 slot ID of the card to use, empty for any (one card only)
+SC_slot =
+</pre>
+On Windows the file is %USERPROFILE%\.encrypted_password_database\encrypted_password_database.cfg. For a YubiKey on Windows set SC_modulePath to C:\Program Files\OpenSC Project\OpenSC\pkcs11\opensc-pkcs11.dll, ActivClient often does not see YubiKeys. For a NoMachine remote desktop session with your smart card forwarded use SC_modulePath = /usr/NX/lib/libpkcs11.so.
+<br /><br />
+Click Create to create the database. Creating the database only reads the public key from the card, no PIN is needed. See <a href="smart_card.html">Using Smart Cards</a> for more.
+<br /><br />
+<h4>Custom column names</h4>
+The Custom column names section names the eight columns of the new database (release 2026.108 and later). Leave it unchecked for the default names (Title, Username, Password, Previous Password, Security Questions, Account Information, Website Link and Notes), or check it and type the names you want, for example Comments for Notes or URL for Website Link. The grid, the details pane and the search box show the new database's names. The columns keep their meaning: the two password columns stay masked. A column can be renamed later with a right click on its label, see <a href="change_column_name.html">How to Change a Column Name</a>.
+<br /><br />
+File and folder names typed in this dialog, and in every other file box of the program, can start with ~/, $HOME/ or ${HOME}/ (for example ~/.keys/master.key), as on the command line.
+<br /><br />
+The command line tool can also make a database: <code>epdb_auth_tool --password-file=pw.txt --create-db="Team logins" --column-name="notes:Comments" team.ehd</code>, see <a href="command_line_tool.html">the command line tool</a>.
+<br /><br />
+<h4>Working with new database files</h4>
+After you create the new encrypted database you will be presented with a blank grid. To enter data you can type directly in the grid cells starting with the first column named Title, or click Add on the toolbar, see <a href="records.html">Working with Records</a>.
+<br /><br />
+<img src="images/encrypted_password_database_2026_104.png" />
+<br /><br />
+This is a persistent object oriented database. All additions, changes, or deletions are a direct write to the database. So there are no changes to save as there are no in-memory copies of the database. When you enter an item on the grid or from a panel the data is encrypted and written directly to the database.
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/new.php">https://datareel.com/encrypted_password_database/help/new.php</a></span></p>
+</div></body></html>

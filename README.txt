@@ -56,6 +56,17 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   (Preferences, Security) or with File, Lock, a small window over the
   empty main window says so ("Locked after 15 minutes with no
   activity, open the database again.") with an Open Database button.
+* Help installed with the program. Help > Help Contents (F1) opens the
+  help pages of this release from the program's own folder in the web
+  browser, with no network: air-gapped and classified networks, CAC
+  sites and hosts behind a proxy get the help, and it always matches
+  the installed release. Help > Online Help still opens the latest
+  pages on the web site, and About moved to the end of the Help menu
+  (F1 opened About before). Installed to
+  ${HOME}/.encrypted_password_database/help on Linux (rh_install.sh) and
+  to the program folder's docs\help on Windows (the setup also adds a
+  Help shortcut to the Start Menu). Without the help files the program
+  offers the online help.
 * Upgrading from 2026.101 to 2026.107: no database format change.
   Databases made or renamed by 2026.108 open in 2026.101 and later, and
   older releases show the custom column names (they are the same names
@@ -797,9 +808,17 @@ Also in the source and in every release package (2026.107 and later):
   AGENTS.md, CLAUDE.md, GEMINI.md  AI-assisted install, build, upgrade
                              and support. Web copy:
   https://datareel.com/encrypted_password_database/ai_assisted_guide.php
+  docs/help/index.html       The help pages (2026.108 and later), opened
+                             by Help > Help Contents in the GUI.
 
 docs/security_design.php is the web site page; after changing it run
 python3 docs/make_security_design_html.py to update the HTML copy.
+docs/help is made from the web site's help pages: at release time,
+after the web site help pages are updated, run
+python3 docs/make_help_html.py ../websites (or with --ref=<branch> to
+read them from a branch of the websites repository). The release
+packages carry docs/help: the RHEL tar.gz in docs/help next to
+rh_install.sh, the Windows zips in docs\help next to the EXE files.
 
 
 INSTALLING ON WINDOWS

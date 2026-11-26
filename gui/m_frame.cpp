@@ -31,6 +31,8 @@ Main frame for this application.
 */
 // ----------------------------------------------------------- // 
 #include "app_defs.h"
+#include <wx/filename.h> // 11/26/2026: The installed help
+#include <wx/stdpaths.h>
 
 // --------------------------------------------------------------
 // event tables and other macros for wxWindows
@@ -162,6 +164,7 @@ BEGIN_EVENT_TABLE(MainFrame, EPDBMDIParentFrame)
   EVT_UPDATE_UI(WXAPPFW_PRINT_MSWPRINT, MainFrame::OnUpdateNeedsDatabase)
 
   EVT_MENU(WXAPPFW_HELP_ONLINE, MainFrame::OnOpenOnlineHelp)
+  EVT_MENU(WXAPPFW_HELP_CONTENTS, MainFrame::OnHelpContents) // 11/26/2026
 
 END_EVENT_TABLE()
 // --------------------------------------------------------------
@@ -328,8 +331,14 @@ MainFrame::MainFrame(wxWindow *parent,
   MenuItem(tools_menu, WXAPPFW_TOOLS_GENERATE, "&Generate Password...", "Make a random password", "generate");
 
   wxMenu *help_menu = new wxMenu;
-  MenuItem(help_menu, WXAPPFW_HELP_ONLINE, "Online &Help", "Open the online help in the web browser", "help");
-  help_menu->Append(WXAPPFW_HELP_ABOUT, "&About\tF1");
+  // 11/26/2026: Help Contents opens the help installed with the program
+  // (no network needed, the help of this release); Online Help the web site
+  MenuItem(help_menu, WXAPPFW_HELP_CONTENTS, "Help &Contents\tF1",
+	   "Open the help pages installed with the program", "help");
+  MenuItem(help_menu, WXAPPFW_HELP_ONLINE, "&Online Help",
+	   "Open the latest help pages on the web site in the web browser", "open_link");
+  help_menu->AppendSeparator();
+  help_menu->Append(WXAPPFW_HELP_ABOUT, "&About");
 
   wxMenuBar *menu_bar = new wxMenuBar;
   // 10/27/2026: No mnemonic, Alt+F stays Records > Find as before
@@ -621,6 +630,45 @@ void MainFrame::OnExit(wxCommandEvent& WXUNUSED(event))
 void MainFrame::OnOpenOnlineHelp(wxCommandEvent& WXUNUSED(event))
 {
   LaunchURL(progcfg->online_help_page, this, 0); // 10/25/2026: Default browser
+}
+
+wxString EPDBFindLocalHelp()
+// 11/26/2026: The index page of the help installed with the program
+// (docs/help, made by docs/make_help_html.py), or an empty string.
+// Linux install: ~/.encrypted_password_database/bin/../help; Windows
+// setup and zip: the program folder's docs\help; an unpacked Linux
+// package (rhelN/../docs/help) or a source build (gui/linux/../../docs/help).
+{
+  wxFileName exe(wxStandardPaths::Get().GetExecutablePath());
+  wxString dir = exe.GetPath();
+  const char *rel[] = { "../help", "docs/help", "../docs/help", "../../docs/help", 0 };
+  for(int i = 0; rel[i]; i++) {
+    wxFileName f(dir + wxFILE_SEP_PATH + wxString(rel[i]) + wxFILE_SEP_PATH + "index.html");
+    f.Normalize(wxPATH_NORM_DOTS | wxPATH_NORM_ABSOLUTE);
+    if(f.FileExists()) return f.GetFullPath();
+  }
+  return wxString();
+}
+
+void MainFrame::OnHelpContents(wxCommandEvent& WXUNUSED(event))
+// 11/26/2026: Open the installed help in the default web browser. It is
+// a local file, so it needs no network (air-gapped and CAC networks) and
+// matches the installed release. Without it, offer the online help.
+{
+  wxString index = EPDBFindLocalHelp();
+  if(index.IsEmpty()) {
+    gxString mbuf;
+    mbuf << clear << "The help pages are not installed with this copy of the program." << "\n\n"
+	 << "Open the online help?" << "\n\n" << progcfg->online_help_page;
+    if(wxMessageBox(mbuf.c_str(), "Help", wxYES_NO | wxCENTRE | wxICON_QUESTION, this) == wxYES) {
+      LaunchURL(progcfg->online_help_page, this, 0);
+    }
+    return;
+  }
+  if(!wxLaunchDefaultBrowser(wxFileName::FileNameToURL(wxFileName(index)))) {
+    wxMessageBox("No web browser could be started to show the help. The help pages are in:\n\n" + index,
+		 "Help", wxOK | wxCENTRE | wxICON_INFORMATION, this);
+  }
 }
 
 void MainFrame::OnAbout(wxCommandEvent& WXUNUSED(event))

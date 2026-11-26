@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Working with Records - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Working with Records</h1>
+<article class="dr2-doc">
+<h4>Finding records</h4>
+Type in the search box above the records (Ctrl+F moves there) to show only the records that have the text, in all fields or in the field chosen next to the box. Passwords are not searched. Records &gt; Find (Alt+F) finds records and shows them one at a time.
+<br /><br />
+<h4>The details pane</h4>
+The pane right of the grid shows the selected record. The buttons next to the username and password copy them to the clipboard, the eye button shows the password, and the button next to the website link opens it in your web browser. Copied values are cleared from the clipboard after the time set in Edit &gt; Preferences (30 seconds unless you change it), and Ctrl+L clears the clipboard at once. The toolbar has the same Copy user, Copy password and Open link commands (Ctrl+Shift+U, Ctrl+Shift+C and Ctrl+Shift+O). View &gt; Record Details Pane hides or shows the pane.
+<br /><br />
+<h4>Adding and editing records</h4>
+Click Add on the toolbar (Alt+A) to add a record and Edit (Alt+C) to change the selected one:
+<br /><br />
+<img src="images/record_editor_2026_104.png" alt="The record editor" />
+<br /><br />
+The title is required. Security questions, Account information and Notes can have more than one line. Every field holds up to 255 bytes, line breaks count, and the counter under the field shows how much is used. Generate makes a random password, the meter shows how strong the password is, and when you change a password the old one is moved to Previous password. Save and Add Another keeps the dialog open for the next record. Cancel, Esc and the window close button never save.
+<br /><br />
+Line breaks are kept in the database, by the command line tool, by a CSV export (the field is quoted, as Excel and LibreOffice read it) and by the CSV import, and the printed cards and table show every line (see <a href="printing.html">Printing</a>).
+<br /><br />
+Text is stored as UTF-8, the same on Linux and Windows and from the command line, so accents and other alphabets show the same everywhere. Text saved in the ANSI code page by an older Windows version is still shown, and is saved as UTF-8 when you change the record.
+<br /><br />
+Planned for the next release (DBv3): longer multi-line fields (at least a longer Notes field than today's 255 bytes), carried through CSV import and export, printing and the command line tool. This release does not change the database format.
+<br /><br />
+<h4>Displaying records one at a time</h4>
+Records &gt; Display Records shows the records read-only with Prior and Next, and Edit, Delete, Export and Print buttons:
+<br /><br />
+<img src="images/display_records_2026_104.png" alt="Display Records" />
+<br /><br />
+<h4>Undo and redo</h4>
+Edit &gt; Undo (Ctrl+Z) and Redo (Ctrl+Y or Ctrl+Shift+Z) undo and redo record changes, up to 100 steps, until the database is closed.
+<br /><br />
+<h4>Keyboard shortcuts</h4>
+<div class="dr-tablewrap"><table class="table table-sm">
+<tr><td>Ctrl+N, Ctrl+O</td><td>New database, open (unlock) a database</td></tr>
+<tr><td>Ctrl+Shift+L</td><td>Lock: close every open database and wipe the keys</td></tr>
+<tr><td>Ctrl+F</td><td>Search the records</td></tr>
+<tr><td>Alt+F, Alt+A, Alt+C, Alt+D</td><td>Find, add, edit and delete records</td></tr>
+<tr><td>Ctrl+Shift+U, Ctrl+Shift+C, Ctrl+Shift+O</td><td>Copy the username, copy the password, open the website link</td></tr>
+<tr><td>Ctrl+C, Ctrl+X, Ctrl+V</td><td>Copy, cut and paste a grid cell</td></tr>
+<tr><td>Ctrl+L</td><td>Clear the clipboard</td></tr>
+<tr><td>Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z</td><td>Undo, redo</td></tr>
+<tr><td>Ctrl+P, F1, Ctrl+Q</td><td>Print, About, Exit</td></tr>
+</table></div>
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/records.php">https://datareel.com/encrypted_password_database/help/records.php</a></span></p>
+</div></body></html>

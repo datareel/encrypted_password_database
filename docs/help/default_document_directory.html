@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changing the Default Document Directory - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Changing the Default Document Directory</h1>
+<article class="dr2-doc">
+To change the location of your default document directory select Preferences from the Edit menu:
+<br /><br />
+<img src="images/edit_menu_2026_104.png" />
+<br /><br />
+This will display the Preferences dialog:
+<br /><br />
+<img src="images/preferences_dialog_2026_104.png" />
+<br /><br />
+Under the File Locations tab click on the Browse button to select the new document directory. The Security tab sets the encryption strength, the time after which copied values are cleared from the clipboard, the minutes of no activity after which the open databases are locked, and the access log:
+<br /><br />
+<img src="images/preferences_security_2026_104.png" alt="The Security tab of Preferences" />
+<br /><br />
+The Appearance tab shows or hides the record details pane, the toolbar and the passwords in the grid.
+<br /><br />
+You can also change the document directory by editing the program configuration file. The default location of the program configuration file is:
+<br /><br />
+<pre>
+${HOME}/.encrypted_password_database/encrypted_password_database.cfg
+</pre>
+To manually edit open the file and change the DocumentDirectory parameter to the new location:
+<br /><br />
+<pre>
+> vi ${HOME}/.encrypted_password_database/encrypted_password_database.cfg
+
+DocumentDirectory = /usr1/encrypted_password_database/db_files
+</pre>
+If you want to use encrypted_password_database.cfg configuration file in another location set the EPDB_CFG environment variable in your ~/.bashrc:
+<br /><br />
+<pre>
+export EPDB_CFG=/usr1/encrypted_password_database/encrypted_password_database.cfg
+</pre>
+Setting the EPDB_CFG environment variable allows you to use configurations other than the default. 
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/default_document_directory.php">https://datareel.com/encrypted_password_database/help/default_document_directory.php</a></span></p>
+</div></body></html>
