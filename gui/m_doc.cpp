@@ -413,6 +413,17 @@ int CryptDBDocument::LoadGridObject(INFOHOG &infohog)
   return 1;
 }
 
+static void EPDBGridSkip(wxEvent &event)
+// 11/26/2026: The grid does its default processing, but the event does
+// not go up to the main frame. On Windows the main frame is a
+// wxAuiMDIParentFrame, which sends every command event it gets back to
+// the active database window, so each handler ran twice: the column
+// name dialog opened again after OK and could not be left.
+{
+  event.StopPropagation();
+  event.Skip();
+}
+
 void CryptDBDocument::OnLabelLeftClick(wxGridEvent& event)
 {
   EPDBUseDocument use_doc(this); // 11/23/2026: This database's key
@@ -467,7 +478,7 @@ void CryptDBDocument::OnLabelRightClick(wxGridEvent& event)
 
     if(dialog.ShowModal() == wxID_OK) {
       if(!TestDatabase(0, 1, 1)) {
-	event.Skip();
+	EPDBGridSkip(event);
 	return;
       }
       if(!DBParms()->db_config.WriteColName(DBParms()->pod->OpenDataFile(),
@@ -488,7 +499,7 @@ void CryptDBDocument::OnLabelRightClick(wxGridEvent& event)
       UpdateColumnLabels(); // 11/23/2026
     }
   }
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnCellLeftClick(wxGridEvent& event)
@@ -504,7 +515,7 @@ void CryptDBDocument::OnCellLeftClick(wxGridEvent& event)
   *(frame->statusWin) << "Curr name = " <<  DBParms()->current_name << "\n";
 #endif
   
-  event.Skip(); // Process the default behavior
+  EPDBGridSkip(event); // Process the default behavior
 }
 
 void CryptDBDocument::OnCellRightClick(wxGridEvent& event)
@@ -514,7 +525,7 @@ void CryptDBDocument::OnCellRightClick(wxGridEvent& event)
 		      << " col " << event.GetCol() << "\n";
 #endif
   
-  event.Skip(); // Process the default behavior
+  EPDBGridSkip(event); // Process the default behavior
 }
 
 void CryptDBDocument::OnCellRightDClick(wxGridEvent& event)
@@ -524,7 +535,7 @@ void CryptDBDocument::OnCellRightDClick(wxGridEvent& event)
 		      << " col " << event.GetCol() << "\n";
 #endif
   
-  event.Skip(); // Process the default behavior
+  EPDBGridSkip(event); // Process the default behavior
 }
 
 void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
@@ -543,7 +554,7 @@ void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
   if(DBParms()->current_name == "") { // This cell is empty
     if(!TestDatabase(0, 1, 1)) return;
     frame->apanel->ShowPanel();
-    event.Skip(); // Process the default behavior if the table is empty
+    EPDBGridSkip(event); // Process the default behavior if the table is empty
     return;
   }
   
@@ -553,7 +564,7 @@ void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
   if(IsHyperlink(cell_str)) { // Start the hyperlink
     // 10/25/2026: Only http and https links, after the user confirms
     LaunchURL(cell_str, this);
-    event.Skip(); // Process the default behavior and return
+    EPDBGridSkip(event); // Process the default behavior and return
     return;
   }
 
@@ -569,7 +580,7 @@ void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
 			    << grid_frame->m_grid->GetCellValue(DBParms()->current_row, 0)
 			    << " in the database" << "\n";
       }
-      event.Skip(); // Process the default behavior
+      EPDBGridSkip(event); // Process the default behavior
       return;
     }
 
@@ -577,7 +588,7 @@ void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
       if(DBParms()->display_status) {
 	  char dest[DBStringLength];
 	  if(infohog.GetMemberLen(0) != sizeof(INFOHOG_t)) {
-	    event.Skip();
+	    EPDBGridSkip(event);
 	    return;
 	  }
 	  INFOHOG_t *dbstring = (INFOHOG_t *)infohog.GetMember(0);
@@ -585,14 +596,14 @@ void CryptDBDocument::OnCellLeftDClick(wxGridEvent& event)
 			    << dbstring->c_str(dest)
 			    << " in the database" << "\n";
       }
-      event.Skip();
+      EPDBGridSkip(event);
       return;
     }
     frame->cpanel->LoadPanel(infohog);
     frame->cpanel->ShowPanel();
   }
 
-  event.Skip(); // Process the default behavior
+  EPDBGridSkip(event); // Process the default behavior
 }
 
 void CryptDBDocument::OnSelectCell(wxGridEvent& event)
@@ -616,7 +627,7 @@ void CryptDBDocument::OnSelectCell(wxGridEvent& event)
   }
 #endif
   
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnRangeSelected(wxGridRangeSelectEvent& event)
@@ -628,7 +639,7 @@ void CryptDBDocument::OnRangeSelected(wxGridRangeSelectEvent& event)
     *(frame->statusWin) << "Range Deselected " << "\n";
 #endif
 
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnRowSize(wxGridSizeEvent& event)
@@ -638,7 +649,7 @@ void CryptDBDocument::OnRowSize(wxGridSizeEvent& event)
   *(frame->statusWin) << "Resized row number " << current_row << "\n";
 #endif
   
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnColSize(wxGridSizeEvent& event)
@@ -651,7 +662,7 @@ void CryptDBDocument::OnColSize(wxGridSizeEvent& event)
 #endif
   
   if(!TestDatabase(0, 1, 0)) {
-    event.Skip();
+    EPDBGridSkip(event);
     return;
   }
   
@@ -668,7 +679,7 @@ void CryptDBDocument::OnColSize(wxGridSizeEvent& event)
 	       << col_width << "\n";
 #endif
 
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 POD *CryptDBDocument::GetPOD() 
@@ -1052,7 +1063,7 @@ void CryptDBDocument::OnCellValueChanged(wxGridEvent& event)
     }
   }
 
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnEditorShown( wxGridEvent& event )
@@ -1073,12 +1084,12 @@ void CryptDBDocument::OnEditorShown( wxGridEvent& event )
     DBParms()->prev_col = event.GetCol();
   }
 
-  event.Skip();
+  EPDBGridSkip(event);
 }
 
 void CryptDBDocument::OnEditorHidden( wxGridEvent& event )
 {
-  event.Skip();
+  EPDBGridSkip(event);
 }
 // ----------------------------------------------------------- //
 // ------------------------------- //
