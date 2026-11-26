@@ -4,7 +4,7 @@ This file is for AI-assisted work on the Encrypted Password Database
 (EPDB): it tells an AI agent (Gemini CLI, Claude Code, GitHub Copilot,
 Codex and others) how to assist a site's own administrators and
 developers to install EPDB, build it from source, upgrade older releases
-to the current release, 2026.107, maintain a fork, and troubleshoot. The
+to the current release, 2026.108, maintain a fork, and troubleshoot. The
 agent assists; it does not replace the administrators or DataReel
 support, and it never acts autonomously (section 0). The people review
 and approve every step, and problems the agent cannot solve go to
@@ -143,7 +143,10 @@ RSA key or smart card on the same database. Since 2026.105 every save is
 crash-safe (a write-ahead journal) and only one program at a time can
 write a database. Since 2026.107 an RSA or smart card user can also be a
 quantum-resistant user, who needs the RSA key or card AND an ML-KEM-1024
-key file to open the database (section 5.3).
+key file to open the database (section 5.3). Since 2026.108 the command
+line tool can make a database (`--create-db`) and name its columns
+(`--column-name`, `--list-columns`), and GUI file names can start with
+`~/` or `$HOME/`.
 
 | Item | Linux | Windows |
 | --- | --- | --- |
@@ -229,13 +232,15 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 5. Create the first database in the GUI (File, New Database). The person
    types the password; the agent never sees it (rule 1).
 
-## 5. AI-assisted upgrade to 2026.107
+## 5. AI-assisted upgrade to 2026.108
 
 ### 5.1 What changes, and what does not
 
 - **Database format:** databases made by 2026.101 and later are format v2
-  and open in 2026.107 unchanged. 2026.104 to 2026.107 open each
-  other's databases.
+  and open in 2026.108 unchanged. 2026.104 to 2026.108 open each
+  other's databases. 2026.108 has no format change: column names set
+  with the New Database dialog or `--column-name` are the same names a
+  right click on a column label sets, and older releases show them.
 - **Format v1 databases** (made by 2025.x and older) still open outside
   FIPS mode (in FIPS mode they are refused: upgrade them once with
   `--no-fips --upgrade-db`); the GUI
@@ -263,7 +268,7 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 3. **Install** the new release (section 4; on Linux `rh_install.sh`
    replaces the programs in `~/.encrypted_password_database/bin`; on
    Windows the setup upgrades in place).
-4. **Check:** `epdb_auth_tool --version` says 2026.107;
+4. **Check:** `epdb_auth_tool --version` says 2026.108;
    `epdb_auth_tool --check-version db.ehd` for each database (exit 0 = v2).
 5. **Open each database once** (the person, in the GUI or with
    `--db-stats` and a read-only list they do not paste back) and confirm
@@ -373,6 +378,16 @@ cause and the fix (rule 2).
 - **Windows names with accents look wrong, or a record is not found by
   name.** Upgrade every Windows copy to 2026.104 or later, then
   `--rebuild-index` once (5.1).
+- **A database opened while another one is open shows the default column
+  names (2026.107 and older).** Fixed in 2026.108, which also keeps each
+  open database on its own key while an import, merge, backup, export,
+  print, find or grid load runs. Until every copy is upgraded, keep one
+  database open at a time in the GUI during those operations. A record
+  that no longer decrypts after work with two databases open is a stop
+  (section 8.3): keep the backups and escalate.
+- **The main window is empty with a "Locked after N minutes" window.**
+  The auto-lock (Preferences, Security) or File, Lock closed the
+  databases: open the database again (2026.108 and later say so).
 - **The GUI does not start on Linux.** Check missing libraries with `ldd`
   and the RHEL version of the binary (rhel8, rhel9 or rhel10).
 
@@ -388,6 +403,9 @@ the summary in 8.4:
 - A locked or nearly locked smart card PIN.
 - Records missing after a save, or two programs that wrote the same
   database at the same time.
+- A record that no longer decrypts (garbled text or an error) after the
+  GUI had two databases open during a long operation (2026.107 and
+  older, 8.2).
 - Anything that needs a password, key or PIN to be shared, or a safeguard
   to be turned off (rule 6).
 
