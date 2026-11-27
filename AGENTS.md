@@ -218,8 +218,13 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
    https://datareel.com/downloads/encrypted_password_database.php and check
    it: `sha256sum -c <file>.sha256sum` (Windows: `certutil -hashfile <file>
    SHA256` and compare). Stop if it does not match.
-2. **RHEL 8, 9, 10:** unpack the `rhel_8_9_10_binaries.tar.gz` and run
-   `./rh_install.sh` as the user (no root). It installs the GUI,
+2. **Linux:** on RHEL 8, 9 and 10 the RPM installs for all users
+   (`sudo dnf install ./encrypted-password-database-<v>-1.el<N>.x86_64.rpm`;
+   on a RHEL 8 host in FIPS mode the `encrypted-password-database-fips`
+   RPM). On any x86_64 Linux (2026.108 and later; 2026.107 and older:
+   RHEL only, `rhel_8_9_10_binaries.tar.gz`) unpack the
+   `linux_x86_64_binaries.tar.gz` and run
+   `./linux_install.sh` (or `./rh_install.sh`) as the user (no root). It installs the GUI,
    `epdb_auth_tool`, the desktop file and the icons for that user. On
    RHEL 8 (2026.107 and later) it picks the build by the host's FIPS mode
    (`fips-mode-setup --check`): `rhel8` (RHEL 8's FIPS-validated system

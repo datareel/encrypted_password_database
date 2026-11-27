@@ -83,6 +83,18 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
     epdb_auth_tool --rsa-key-passphrase-file=kp.txt --generate-rsa-key=alice.pem
     epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096
     epdb_auth_tool --generate-key-file=master.key
+* Any Linux, and RPMs. The Linux package
+  (encrypted_password_database_<v>_linux_x86_64_binaries.tar.gz, was
+  rhel_8_9_10_binaries) installs on any x86_64 Linux with glibc 2.28 or
+  later: linux_install.sh (rh_install.sh runs it) picks the RHEL 10, 9
+  or 8 build on RHEL and its rebuilds, and the generic build (the RHEL 8
+  build with OpenSSL 3.5 built in) on Debian, Ubuntu, SUSE, Fedora and
+  others, with the right dnf, apt, zypper or pacman hints for missing
+  libraries and OpenSC. New RPMs for RHEL 8, 9 and 10 install for all
+  users in /usr/bin (encrypted-password-database, and
+  encrypted-password-database-fips for RHEL 8 hosts in FIPS mode), made
+  with gui/linux/rpm/make_rpms.sh. The default smart card module is
+  found in the OpenSC folders of each distribution.
 * fcrypt in the EPDB packages: fcrypt, fdecrypt and fmigrate (file
   encryption, the fcrypt 2026.110 release that EPDB bundles) are
   installed next to epdb_auth_tool by the Windows setup and zips and by
@@ -857,7 +869,7 @@ after the web site help pages are updated, run
 python3 docs/make_help_html.py ../websites (or with --ref=<branch> to
 read them from a branch of the websites repository). The release
 packages carry docs/help: the RHEL tar.gz in docs/help next to
-rh_install.sh, the Windows zips in docs\help next to the EXE files.
+linux_install.sh, the Windows zips in docs\help next to the EXE files.
 
 
 INSTALLING ON WINDOWS
@@ -907,15 +919,48 @@ PIN, see SMART CARDS AND DOD CAC CARDS.
 
 INSTALLING ON LINUX
 ------------------
-The binaries for RHEL 8, 9 and 10 include an installer that installs
-to your user account without root access. To install from the command
-line:
+2026.108 and later run on any 64-bit x86 Linux (x86_64) with glibc 2.28
+or later and the GTK 3 desktop libraries: RHEL 8, 9 and 10 and their
+rebuilds (Rocky, AlmaLinux, Oracle Linux, CentOS Stream), Fedora, Debian
+10 and later, Ubuntu 20.04 and later, SUSE 15 and others. There are two
+ways to install.
+
+1. The Linux binaries package, any distribution, installs to your user
+account without root access:
 
 cd ${HOME}/Downloads
-wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_rhel_8_9_10_binaries.tar.gz
-tar xvfz encrypted_password_database_2026_108_rhel_8_9_10_binaries.tar.gz
-cd encrypted_password_database_2026_108_rhel_8_9_10_binaries
-./rh_install.sh
+wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
+tar xvfz encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
+cd encrypted_password_database_2026_108_linux_x86_64_binaries
+./linux_install.sh
+
+linux_install.sh (rh_install.sh runs it too) picks the build from the
+kernel, the machine, /etc/os-release and the C library:
+
+  RHEL 10 and 9, and rebuilds     rhel10, rhel9 (the system OpenSSL 3.5)
+  RHEL 8, FIPS mode               rhel8 (Red Hat's FIPS-validated OpenSSL 1.1.1k)
+  RHEL 8                          rhel8_openssl35 (OpenSSL 3.5 built in)
+  any other Linux                 rhel8_openssl35, the generic build:
+                                  OpenSSL 3.5 built in, needs only glibc
+                                  2.28 and the GTK 3 libraries
+
+EPDB_BUILD=<folder> ./linux_install.sh chooses a build.
+
+2. RPMs for RHEL 8, 9 and 10 (and rebuilds) install for all users, in
+/usr/bin, with the help pages in /usr/share/encrypted_password_database,
+the desktop file and the icons:
+
+sudo dnf install ./encrypted-password-database-2026.108-1.el10.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.108-1.el9.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.108-1.el8.x86_64.rpm
+
+On a RHEL 8 host in FIPS mode use
+encrypted-password-database-fips-2026.108-1.el8.x86_64.rpm instead (the
+system OpenSSL 1.1.1k, FIPS validated; no quantum-resistant users). dnf
+installs the libraries the programs need. Each user's databases, keys
+and settings stay in ~/.encrypted_password_database, as with the
+binaries package. The RPMs are made from the binaries package with
+gui/linux/rpm/make_rpms.sh.
 
 The installer lists any system libraries that are missing. Most
 desktop systems have them. To add them on RHEL 10:
@@ -926,10 +971,18 @@ On RHEL 8 and 9:
 
 sudo dnf install gtk3 webkit2gtk3 pcre2-utf32 libXxf86vm libSM libXtst
 
+On Debian and Ubuntu:
+
+sudo apt-get install libgtk-3-0 libxxf86vm1 libsm6 libxtst6 libwayland-client0 libxkbcommon0
+
 For smart cards (DoD CAC, PIV, YubiKey) install OpenSC and start pcscd:
 
-sudo dnf install opensc pcsc-lite pcsc-lite-ccid
+sudo dnf install opensc pcsc-lite pcsc-lite-ccid    (RHEL, Fedora)
+sudo apt-get install opensc pcscd                   (Debian, Ubuntu)
 sudo systemctl enable --now pcscd
+
+The programs find the OpenSC module in the RHEL, Debian and Ubuntu,
+SUSE and Arch folders.
 
 To run the Encrypted Password Database GUI from the command line:
 

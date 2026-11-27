@@ -9,7 +9,7 @@
 <article class="dr2-doc">
 Download and run the Windows setup (64-bit, administrator install):
 <br /><br />
-<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_107_windows_setup.exe">encrypted_password_database_2026_107_windows_setup.exe</a>
+<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_setup.exe">encrypted_password_database_2026_108_windows_setup.exe</a>
 <br /><br />
 The setup installs the programs (the GUI, epdb_auth_tool.exe and, since 2026.108, the fcrypt, fdecrypt and fmigrate file encryption programs) to C:\Program Files\DataReel\Encrypted Password Database, adds Start Menu
 shortcuts, installs the Microsoft Visual C++ x64 runtime if it is missing, and can add the program folder to the
@@ -21,11 +21,11 @@ choose More info, then Run anyway.
 On 32-bit Windows (Windows 10 version 1903 or later and Windows 11), use the 32-bit setup, which installs to
 C:\Program Files (x86)\DataReel\Encrypted Password Database and the Microsoft Visual C++ x86 runtime:
 <br /><br />
-<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_107_windows_32bit_setup.exe">encrypted_password_database_2026_107_windows_32bit_setup.exe</a>
+<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_32bit_setup.exe">encrypted_password_database_2026_108_windows_32bit_setup.exe</a>
 <br /><br />
 Or download and unzip the binaries for Windows:
 <br /><br />
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_107_windows_binaries.zip
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_binaries.zip
 <br /><br />
 The "encrypted_password_database.exe" and "epdb_auth_tool.exe" are standalone EXE files that
 can be run on any Windows system with no installer needed.
@@ -43,18 +43,31 @@ See <a href="smart_card.html">Using Smart Cards</a>.
 <br /><br />
 
 <h3>How to Install on Linux</h3>
-
-The binaries for RHEL distribution includes and installer that can install to your user account without root access. To install from the command line:
+Since release 2026.108 the programs run on any 64-bit x86 Linux with glibc 2.28 or later and the GTK 3 desktop libraries: RHEL 8, 9 and 10 and their rebuilds (Rocky, AlmaLinux, Oracle Linux, CentOS Stream), Fedora, Debian 10 and later, Ubuntu 20.04 and later, SUSE 15 and others.
+<br /><br />
+<h4>RPMs for RHEL 8, 9 and 10</h4>
+The RPMs install for all users: the programs in /usr/bin (the GUI, epdb_auth_tool, fcrypt, fdecrypt, fmigrate and epdb_smartcard_list), the help pages, the desktop file and the icons. dnf installs the libraries they need:
+<br /><br />
+<pre>
+&gt; sudo dnf install ./encrypted-password-database-2026.108-1.el10.x86_64.rpm   (RHEL 10)
+&gt; sudo dnf install ./encrypted-password-database-2026.108-1.el9.x86_64.rpm    (RHEL 9)
+&gt; sudo dnf install ./encrypted-password-database-2026.108-1.el8.x86_64.rpm    (RHEL 8)
+</pre>
+On a RHEL 8 host in FIPS mode use encrypted-password-database-fips-2026.108-1.el8.x86_64.rpm instead: it uses Red Hat's FIPS-validated OpenSSL 1.1.1k (no quantum-resistant users). Each user's databases, keys and settings stay in ${HOME}/.encrypted_password_database.
+<br /><br />
+<h4>Any Linux: the binaries package</h4>
+The Linux binaries package installs to your user account without root access, on any distribution:
 <br /><br />
 <pre>
 &gt; cd ${HOME}/Downloads
-&gt; wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_107_rhel_8_9_10_binaries.tar.gz
-&gt; tar xvfz encrypted_password_database_2026_107_rhel_8_9_10_binaries.tar.gz
-&gt; cd encrypted_password_database_2026_107_rhel_8_9_10_binaries
-&gt; ./rh_install.sh
+&gt; wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
+&gt; tar xvfz encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
+&gt; cd encrypted_password_database_2026_108_linux_x86_64_binaries
+&gt; ./linux_install.sh
 </pre>
-
-The installer lists any system libraries that are missing. To add them on RHEL 10:
+linux_install.sh (rh_install.sh runs it too) picks the build from the kernel, the machine and the distribution: the RHEL 10, 9 or 8 build on RHEL and its rebuilds (on a RHEL 8 host in FIPS mode the FIPS build), and on any other Linux the generic build, which has OpenSSL 3.5 built in and needs only glibc 2.28 and GTK 3. Releases before 2026.108 were for RHEL only (encrypted_password_database_&lt;version&gt;_rhel_8_9_10_binaries.tar.gz).
+<br /><br />
+The installer lists any system libraries that are missing, with the command that adds them. On RHEL 10:
 <br /><br />
 <pre>
 &gt; sudo dnf install gtk3 pcre2-utf32 libXxf86vm libSM libICE
@@ -64,14 +77,21 @@ On RHEL 8 and 9:
 <pre>
 &gt; sudo dnf install gtk3 webkit2gtk3 pcre2-utf32 libXxf86vm libSM libXtst
 </pre>
+On Debian and Ubuntu:
+<br /><br />
+<pre>
+&gt; sudo apt-get install libgtk-3-0 libxxf86vm1 libsm6 libxtst6 libwayland-client0 libxkbcommon0
+</pre>
 <h4>Smart cards on Linux</h4>
 For a DoD CAC, PIV card or YubiKey install OpenSC and start the PC/SC daemon:
 <br /><br />
 <pre>
-&gt; sudo dnf install opensc pcsc-lite pcsc-lite-ccid
+&gt; sudo dnf install opensc pcsc-lite pcsc-lite-ccid      (RHEL, Fedora)
+&gt; sudo apt-get install opensc pcscd                     (Debian, Ubuntu)
 &gt; sudo systemctl enable --now pcscd
-&gt; ${HOME}/.encrypted_password_database/bin/smartcard_list.sh
+&gt; ${HOME}/.encrypted_password_database/bin/smartcard_list.sh     (epdb_smartcard_list with the RPM)
 </pre>
+The programs find the OpenSC module in the folders of RHEL, Debian and Ubuntu, SUSE and Arch.
 smartcard_list.sh lists the cards and their cert IDs without a PIN. See <a href="smart_card.html">Using Smart Cards</a>.
 <br /><br />
 To run the Encrypted Password Database GUI from the command line:
