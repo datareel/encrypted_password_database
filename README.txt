@@ -1,17 +1,18 @@
 Encrypted Password Database
 
-Release 2026.107
+Release 2026.108
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025 (64-bit)
 Supports Windows 10 version 1903 or later and Windows 11 (32-bit, legacy)
-Supports Red Hat Enterprise Linux 8, 9, and 10
+Supports Red Hat Enterprise Linux 8, 9, and 10 (also as RPMs), and any
+x86_64 Linux with glibc 2.28 or later (Debian, Ubuntu, SUSE, Fedora)
 
 The Encrypted Password Database is an enterprise level application for
 storing authentication information and automating application password
 management.
 
-NEXT RELEASE 2026.108 (NOT RELEASED YET)
-----------------------------------------
+RELEASE 2026.108: SSH KEYS, KEY GENERATION, FCRYPT, ANY LINUX
+--------------------------------------------------------------
 * GUI: a database opened while another database is open shows its own
   column names. The second database's names were read with the first
   database's key, so its grid showed the default names. The details
@@ -125,11 +126,17 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   2026.108, keep one database open at a time during an import, merge,
   backup, export, print or find in older releases.
 * Bundled fcrypt 2026.110 (unchanged since 2026.107).
-* Documentation: the help pages for the New Database dialog, column
-  names, the command line tool and the auto-lock, the AI-assisted guide
-  (AGENTS.md) and the install links (they named the 2026.104 files).
-* Bug fixes and security updates found while upgrading installations to
-  2026.107 go into this release.
+* Documentation: the help pages (New Database, column names, Open and
+  the auto-lock, Users, the command line tool, Import/Export and merge,
+  key generation and SSH keys, fcrypt, install on any Linux and the
+  RPMs), the security design white paper (keys made by EPDB, SSH keys),
+  the AI-assisted guide (AGENTS.md) and the install links (they named
+  the 2026.104 files).
+* GUI (Windows): New Database works more than once (the dialog kept
+  from the first time did not show again), and the Changing column name
+  dialog closes after OK. The database tabs sent each grid event back to
+  the database window, so the handlers ran twice (also cell edits and
+  the double clicks that open the Add and Change dialogs).
 
 RELEASE 2026.107: QUANTUM-RESISTANT USERS, FIPS MODE, OPENSSL 3.5
 -----------------------------------------------------------------

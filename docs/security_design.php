@@ -1,6 +1,6 @@
 <?php
   // Encrypted Password Database (EPDB) security design white paper (new layout), 11/18/2026.
-  // Written from the EPDB 2026.107 source (include/db_auth.h, src/db_auth.cpp, src/epdb_journal.cpp,
+  // Written from the EPDB 2026.108 source (include/db_auth.h, src/db_auth.cpp, src/epdb_journal.cpp,
   // the bundled fcrypt) and README.txt; update it when the database format or the cryptography changes.
   require_once $_SERVER['DOCUMENT_ROOT'] . '/php/dr2_layout.php';
   if ($dr2_classic = dr2_classic_page(__FILE__)) { include $dr2_classic; exit; }
@@ -25,7 +25,7 @@
 </style>
 <article class="dr2-doc">
 
-<p><b>Release:</b> 2026.107 (database format v2). <b>Audience:</b> security reviewers, administrators and
+<p><b>Release:</b> 2026.108 (database format v2). <b>Audience:</b> security reviewers, administrators and
 anyone deciding whether to trust EPDB with their passwords. The source code is published, so everything on
 this page can be checked against it; the design does not depend on keeping it secret.</p>
 
@@ -147,6 +147,17 @@ still use it, so the follow-up is <code>--rekey</code>: a new master key, every 
 kept user rewrapped with their public key, and a new salt even when the password is kept.</li>
 <li><b>Password-less databases:</b> a rekey can drop the password, so that only the RSA and smart card users
 can open the database.</li>
+<li><b>Keys made by EPDB (2026.108):</b> Tools, Generate RSA Key Pair and <code>--generate-rsa-key</code> make a
+2048, 3072 (default) or 4096 bit RSA key, at least the crypto policy's minimum, with the provider in use (the
+FIPS provider in FIPS mode). The private key is always written as PKCS#8 encrypted with AES-256 under a
+passphrase of at least 8 characters, in a new file only the user can read; an existing file is never
+overwritten. Generate Key File and <code>--generate-key-file</code> write 128 bytes from the OpenSSL random
+generator, owner only.</li>
+<li><b>SSH keys (2026.108):</b> an RSA public key in the OpenSSH or RFC 4716 (PuTTYgen) format is converted
+to the same key as PEM before use; other SSH key types are refused. An RSA private key in the OpenSSH format
+is decrypted in memory with its passphrase (bcrypt_pbkdf, then AES-CTR or AES-CBC, as OpenSSH), used as a
+PEM key and wiped; the key file is never changed, and a wrong passphrase is reported before any database
+key is tried.</li>
 <li><b>Scripts and services:</b> <code>epdb_auth_tool</code> reads passwords, passphrases and PINs from files
 only the user can read or from file descriptors, never from the command line, and refuses to prompt in
 <code>--non-interactive</code> mode. <code>--get-field</code> writes only the one value requested, and it is
@@ -192,7 +203,7 @@ provider.</p>
 
 <h2 id="quantum">9. Quantum computing</h2>
 <p>A large quantum computer, if one is built, would change which parts of today&apos;s cryptography stay
-safe. Where EPDB stands in release 2026.107:</p>
+safe. Where EPDB stands in release 2026.108:</p>
 <ul>
 <li><b>Quantum-resistant:</b> AES-256 field encryption (the best known quantum attack roughly halves its
 strength, which leaves about 128 bits), HMAC-SHA256, PBKDF2 and the key derivation. A database opened only

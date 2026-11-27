@@ -145,8 +145,11 @@ write a database. Since 2026.107 an RSA or smart card user can also be a
 quantum-resistant user, who needs the RSA key or card AND an ML-KEM-1024
 key file to open the database (section 5.3). Since 2026.108 the command
 line tool can make a database (`--create-db`) and name its columns
-(`--column-name`, `--list-columns`), and GUI file names can start with
-`~/` or `$HOME/`.
+(`--column-name`, `--list-columns`), make keys (`--generate-rsa-key`,
+`--generate-key-file`, or the GUI's Tools menu), read SSH RSA keys as they
+are (`id_rsa.pub`, PuTTYgen public keys, OpenSSH private keys), GUI file
+names can start with `~/` or `$HOME/`, the packages include fcrypt, and
+Linux installs on any x86_64 distribution (RPMs on RHEL).
 
 | Item | Linux | Windows |
 | --- | --- | --- |
@@ -396,6 +399,14 @@ cause and the fix (rule 2).
 - **The main window is empty with a "Locked after N minutes" window.**
   The auto-lock (Preferences, Security) or File, Lock closed the
   databases: open the database again (2026.108 and later say so).
+- **"Only RSA keys (ssh-rsa) can be used"**: the user gave an Ed25519 or
+  ECDSA SSH key. The user makes an RSA key (`ssh-keygen -t rsa -b 3072`, or
+  `--generate-rsa-key`) on their own computer.
+- **"The passphrase did not open the OpenSSH private key"**: the person
+  checks the SSH key passphrase (as with a PEM key, the failed open
+  counts when self-destruct is on: stop after one failure). A
+  PuTTY `.ppk` key must be exported first (PuTTYgen, Conversions, Export
+  OpenSSH key).
 - **The GUI does not start on Linux.** Check missing libraries with `ldd`
   and the RHEL version of the binary (rhel8, rhel9 or rhel10).
 
