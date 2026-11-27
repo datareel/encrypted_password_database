@@ -254,10 +254,10 @@ int AdduserPanel::TestInput()
       message->SetLabel("The public RSA key file does not exist or cannot be read");
       return 0;
     }
-    rv = RSA_read_key_file(f.utf8_str(), public_key, sizeof(public_key), &public_key_len);
-    if(rv != RSA_NO_ERROR) {
-      sbuf << clear << "Error reading public key file " << RSA_err_string(rv);
-      ProgramError->Message(sbuf.c_str());
+    // 11/26/2026: Also an OpenSSH (id_rsa.pub) or PuTTYgen ssh-rsa key
+    gxString kerr;
+    if(EPDBReadPublicKeyFile(f.utf8_str(), public_key, sizeof(public_key), &public_key_len, kerr) != 0) {
+      ProgramError->Message(kerr.c_str());
       return 0;
     }
     use_rsa_key = 1;

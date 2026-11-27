@@ -2865,9 +2865,9 @@ static int epdb_make_block(gxUINT32 type, const unsigned char master[EPDB_V2_KEY
   if(type == 1) {
     char pub[RSA_max_keybuf_len];
     unsigned pub_len = 0;
-    int has_pass = 0;
-    if(RSA_read_key_file(source.c_str(), pub, sizeof(pub), &pub_len, &has_pass) != RSA_NO_ERROR) {
-      err << clear << "Cannot read the public key file " << source << " for user " << username;
+    gxString kerr; // 11/26/2026: Also an ssh-rsa key
+    if(EPDBReadPublicKeyFile(source.c_str(), pub, sizeof(pub), &pub_len, kerr) != 0) {
+      err << clear << kerr.c_str() << " (user " << username << ")";
     }
     else if(RSA_public_key_encrypt((const unsigned char *)pub, pub_len, p_secret.m_buf(), p_secret.length(),
 				   ct, sizeof(ct), &ct_len, RSA_PKCS1_OAEP_PADDING, 0) != RSA_NO_ERROR) {
@@ -3240,6 +3240,362 @@ int EPDBDestroy(const char *data_file, gxString &err)
   }
   if(rv != 0) err << clear << "Error overwriting " << data_file;
   return rv;
+}
+
+
+// ----------------------------------------------------------- //
+// 11/26/2026: SSH public keys, new RSA key pairs and key files
+// ----------------------------------------------------------- //
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/rand.h>
+#include <openssl/bn.h>
+#include <openssl/rsa.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#include <openssl/param_build.h>
+#include <openssl/core_names.h>
+#include <openssl/encoder.h>
+#endif
+
+static int EPDBKeyHas(const char *key, unsigned len, const char *s)
+{
+  unsigned n = (unsigned)strlen(s);
+  for(unsigned i = 0; i + n <= len; i++) {
+    if(memcmp(key + i, s, n) == 0) return 1;
+  }
+  return 0;
+}
+
+static unsigned EPDBSkipSpace(const char *key, unsigned len, unsigned i)
+{
+  while(i < len && (key[i] == ' ' || key[i] == '\t' || key[i] == '\r' || key[i] == '\n')) i++;
+  return i;
+}
+
+static int EPDBBase64Decode(const gxString &b64, MemoryBuffer &out)
+// Base64 without white space to bytes. Returns 0 if successful.
+{
+  out.Clear(1);
+  gxString t;
+  for(unsigned i = 0; i < b64.length(); i++) {
+    char c = b64[i];
+    if(c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+    t << c;
+  }
+  if(t.length() == 0 || (t.length() % 4) != 0 || t.length() > 65536) return -1;
+  unsigned char *buf = new unsigned char[t.length()];
+  int n = EVP_DecodeBlock(buf, (const unsigned char *)t.c_str(), (int)t.length());
+  if(n < 0) {
+    delete[] buf;
+    return -1;
+  }
+  if(t[t.length()-1] == '=') n--;
+  if(t[t.length()-2] == '=') n--;
+  out.Cat(buf, (unsigned)n);
+  memset(buf, 0, t.length());
+  delete[] buf;
+  return 0;
+}
+
+static int EPDBSSHString(const MemoryBuffer &blob, unsigned &pos, const unsigned char **p, unsigned &len)
+// One SSH wire format string (4 byte big endian length, then the bytes)
+{
+  const unsigned char *b = (const unsigned char *)blob.m_buf();
+  if(pos + 4 > blob.length()) return -1;
+  len = ((unsigned)b[pos] << 24) | ((unsigned)b[pos+1] << 16) | ((unsigned)b[pos+2] << 8) | (unsigned)b[pos+3];
+  pos += 4;
+  if(len > blob.length() - pos) return -1;
+  *p = b + pos;
+  pos += len;
+  return 0;
+}
+
+static int EPDBSSHBlobToPEM(const MemoryBuffer &blob, gxString &pem, gxString &err)
+// An "ssh-rsa" public key blob (RFC 4253: string "ssh-rsa", mpint e,
+// mpint n) as a PEM SubjectPublicKeyInfo
+{
+  unsigned pos = 0, len = 0;
+  const unsigned char *p = 0;
+  if(EPDBSSHString(blob, pos, &p, len) != 0) {
+    err << clear << "The SSH public key is damaged";
+    return -1;
+  }
+  gxString type;
+  type.InsertAt(0, (const char *)p, len);
+  if(type != "ssh-rsa") {
+    err << clear << "The SSH key is a " << type.c_str() << " key. Only RSA keys (ssh-rsa) can be used, make one with "
+	<< "ssh-keygen -t rsa -b 3072 or Tools, Generate RSA Key Pair";
+    return -1;
+  }
+  const unsigned char *ep = 0, *np = 0;
+  unsigned elen = 0, nlen = 0;
+  if(EPDBSSHString(blob, pos, &ep, elen) != 0 || EPDBSSHString(blob, pos, &np, nlen) != 0 ||
+     elen == 0 || nlen == 0) {
+    err << clear << "The SSH public key is damaged";
+    return -1;
+  }
+  BIGNUM *e = BN_bin2bn(ep, (int)elen, 0);
+  BIGNUM *n = BN_bin2bn(np, (int)nlen, 0);
+  EVP_PKEY *pkey = 0;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  OSSL_PARAM_BLD *bld = OSSL_PARAM_BLD_new();
+  OSSL_PARAM *params = 0;
+  if(e && n && bld && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, n) == 1 &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, e) == 1) {
+    params = OSSL_PARAM_BLD_to_param(bld);
+  }
+  EVP_PKEY_CTX *ctx = params ? EVP_PKEY_CTX_new_from_name(AES_get_libctx(), "RSA", 0) : 0;
+  if(!ctx || EVP_PKEY_fromdata_init(ctx) != 1 || EVP_PKEY_fromdata(ctx, &pkey, EVP_PKEY_PUBLIC_KEY, params) != 1) {
+    pkey = 0;
+  }
+  if(ctx) EVP_PKEY_CTX_free(ctx);
+  if(params) OSSL_PARAM_free(params);
+  if(bld) OSSL_PARAM_BLD_free(bld);
+  BN_free(e);
+  BN_free(n);
+#else
+  RSA *rsa = RSA_new();
+  if(rsa && e && n && RSA_set0_key(rsa, n, e, 0) == 1) {
+    e = n = 0; // Owned by rsa
+    pkey = EVP_PKEY_new();
+    if(pkey && EVP_PKEY_assign_RSA(pkey, rsa) == 1) rsa = 0;
+    else if(pkey) { EVP_PKEY_free(pkey); pkey = 0; }
+  }
+  if(rsa) RSA_free(rsa);
+  if(e) BN_free(e);
+  if(n) BN_free(n);
+#endif
+  if(!pkey) {
+    err << clear << "Cannot read the RSA numbers of the SSH public key";
+    return -1;
+  }
+  BIO *bio = BIO_new(BIO_s_mem());
+  int ok = bio && PEM_write_bio_PUBKEY(bio, pkey) == 1;
+  EVP_PKEY_free(pkey);
+  if(ok) {
+    char *d = 0;
+    long dlen = BIO_get_mem_data(bio, &d);
+    pem.Clear();
+    pem.InsertAt(0, d, (unsigned)dlen);
+  }
+  if(bio) BIO_free_all(bio);
+  if(!ok) err << clear << "Cannot write the SSH public key as PEM";
+  return ok ? 0 : -1;
+}
+
+int EPDBPublicKeyToPEM(char key[], unsigned key_buf_len, unsigned *key_len, gxString &err)
+{
+  unsigned len = *key_len;
+  unsigned i = EPDBSkipSpace(key, len, 0);
+  gxString b64;
+  int ssh = 0;
+  if(len - i >= 4 && (memcmp(key + i, "ssh-", 4) == 0 || memcmp(key + i, "ecdsa-", 6) == 0)) {
+    // OpenSSH one line format: type base64 [comment]
+    unsigned j = i;
+    while(j < len && key[j] != ' ' && key[j] != '\t') j++;
+    j = EPDBSkipSpace(key, len, j);
+    while(j < len && key[j] != ' ' && key[j] != '\t' && key[j] != '\r' && key[j] != '\n') b64 << key[j++];
+    ssh = 1;
+  }
+  else if(EPDBKeyHas(key, len, "---- BEGIN SSH2 PUBLIC KEY ----")) {
+    // RFC 4716 (PuTTYgen, Windows): header lines "Name: value" (a line
+    // ending in \ continues), then base64 lines
+    gxString text;
+    text.InsertAt(0, key, len);
+    int in_key = 0, cont = 0;
+    gxString line;
+    for(unsigned k = 0; k <= text.length(); k++) {
+      if(k < text.length() && text[k] != '\n') { if(text[k] != '\r') line << text[k]; continue; }
+      line.TrimLeadingSpaces();
+      line.TrimTrailingSpaces();
+      if(line.Find("---- BEGIN SSH2 PUBLIC KEY") == 0) in_key = 1;
+      else if(line.Find("---- END SSH2 PUBLIC KEY") == 0) in_key = 0;
+      else if(in_key) {
+	int was_cont = cont;
+	cont = line.length() > 0 && line[line.length()-1] == '\\';
+	if(!was_cont && line.Find(":") == -1) b64 << line;
+      }
+      line.Clear();
+    }
+    ssh = 1;
+  }
+  if(!ssh) return 0; // PEM, or something the PEM reader reports
+  MemoryBuffer blob;
+  if(EPDBBase64Decode(b64, blob) != 0) {
+    err << clear << "The SSH public key is not valid base64";
+    return -1;
+  }
+  gxString pem;
+  int rv = EPDBSSHBlobToPEM(blob, pem, err);
+  blob.Clear(1);
+  if(rv != 0) return -1;
+  if(pem.length() >= key_buf_len) {
+    err << clear << "The SSH public key is too long";
+    return -1;
+  }
+  memset(key, 0, key_buf_len);
+  memcpy(key, pem.c_str(), pem.length());
+  *key_len = pem.length();
+  return 0;
+}
+
+int EPDBReadPublicKeyFile(const char *fname, char key[], unsigned key_buf_len, unsigned *key_len, gxString &err)
+{
+  int has_passphrase = 0;
+  *key_len = 0;
+  if(RSA_read_key_file(fname, key, key_buf_len, key_len, &has_passphrase) != RSA_NO_ERROR) {
+    err << clear << "Cannot read the public key file " << fname;
+    return -1;
+  }
+  if(EPDBPublicKeyToPEM(key, key_buf_len, key_len, err) != 0) {
+    gxString m;
+    m << fname << ": " << err.c_str();
+    err = m;
+    return -1;
+  }
+  return 0;
+}
+
+int EPDBCheckPrivateKeyFormat(const char key[], unsigned len, const char *fname, gxString &err)
+{
+  if(EPDBKeyHas(key, len, "BEGIN OPENSSH PRIVATE KEY")) {
+    err << clear << fname << " is in the OpenSSH private key format, which this program cannot read. "
+	<< "Convert it to PEM, keeping its passphrase (OpenSSH still uses it): ssh-keygen -p -m PEM -f " << fname;
+    return -1;
+  }
+  if(len >= 19 && memcmp(key, "PuTTY-User-Key-File", 19) == 0) {
+    err << clear << fname << " is a PuTTY key (.ppk), which this program cannot read. In PuTTYgen load it and use "
+	<< "Conversions, Export OpenSSH key, then use the exported file";
+    return -1;
+  }
+  return 0;
+}
+
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+static int EPDBEncodeKey(EVP_PKEY *pkey, int selection, const char *structure,
+			 const MemoryBuffer *passphrase, BIO *bio)
+{
+  OSSL_ENCODER_CTX *ectx = OSSL_ENCODER_CTX_new_for_pkey(pkey, selection, "PEM", structure, 0);
+  if(!ectx || OSSL_ENCODER_CTX_get_num_encoders(ectx) == 0) {
+    if(ectx) OSSL_ENCODER_CTX_free(ectx);
+    return 0;
+  }
+  int ok = 1;
+  if(passphrase) {
+    ok = OSSL_ENCODER_CTX_set_cipher(ectx, "AES-256-CBC", 0) == 1 &&
+      OSSL_ENCODER_CTX_set_passphrase(ectx, (const unsigned char *)passphrase->m_buf(), passphrase->length()) == 1;
+  }
+  if(ok) ok = OSSL_ENCODER_to_bio(ectx, bio) == 1;
+  OSSL_ENCODER_CTX_free(ectx);
+  return ok;
+}
+#endif
+
+static int EPDBWritePrivateBytes(const char *fname, const char *data, unsigned len, gxString &err)
+{
+  if(!cryptdb_create_private_file(fname)) {
+    err << clear << "Cannot create " << fname << " (it must not exist yet)";
+    return 0;
+  }
+  FILE *fp = fopen(fname, "wb");
+  int ok = fp && fwrite(data, 1, (size_t)len, fp) == (size_t)len;
+  if(fp && fclose(fp) != 0) ok = 0;
+  if(!ok) {
+    err << clear << "Error writing " << fname;
+    futils_remove(fname);
+  }
+  return ok;
+}
+
+int EPDBGenerateRSAKeyPair(const char *priv_file, unsigned bits, const MemoryBuffer &passphrase,
+			   gxString &pub_file, gxString &err)
+{
+  pub_file << clear << priv_file << ".pub.pem";
+  if(bits == 0) bits = 3072;
+  if(bits < FC_min_rsa_bits()) bits = FC_min_rsa_bits();
+  if(bits != 2048 && bits != 3072 && bits != 4096) {
+    err << clear << "The RSA key size must be 2048, 3072 or 4096 bits";
+    return 0;
+  }
+  if(passphrase.length() < AES_MIN_SECRET_LEN) {
+    err << clear << "The private key passphrase must be at least " << AES_MIN_SECRET_LEN << " characters long";
+    return 0;
+  }
+  if(futils_exists(priv_file) || futils_exists(pub_file.c_str())) {
+    err << clear << priv_file << " or " << pub_file << " already exists, nothing was written";
+    return 0;
+  }
+  EVP_PKEY *pkey = 0;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_from_name(AES_get_libctx(), "RSA", 0);
+#else
+  EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, 0);
+#endif
+  int ok = ctx && EVP_PKEY_keygen_init(ctx) == 1 && EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, (int)bits) == 1 &&
+    EVP_PKEY_keygen(ctx, &pkey) == 1;
+  if(ctx) EVP_PKEY_CTX_free(ctx);
+  if(!ok || !pkey) {
+    err << clear << "Cannot generate an RSA key of " << bits << " bits";
+    return 0;
+  }
+  BIO *priv = BIO_new(BIO_s_mem());
+  BIO *pub = BIO_new(BIO_s_mem());
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  ok = priv && pub &&
+    EPDBEncodeKey(pkey, EVP_PKEY_KEYPAIR, "PrivateKeyInfo", &passphrase, priv) &&
+    EPDBEncodeKey(pkey, EVP_PKEY_PUBLIC_KEY, "SubjectPublicKeyInfo", 0, pub);
+#else
+  ok = priv && pub &&
+    PEM_write_bio_PKCS8PrivateKey(priv, pkey, EVP_aes_256_cbc(), (char *)passphrase.m_buf(),
+				  (int)passphrase.length(), 0, 0) == 1 &&
+    PEM_write_bio_PUBKEY(pub, pkey) == 1;
+#endif
+  EVP_PKEY_free(pkey);
+  if(!ok) err << clear << "Cannot write the RSA key as PEM";
+  if(ok) {
+    char *d = 0;
+    long n = BIO_get_mem_data(priv, &d);
+    ok = EPDBWritePrivateBytes(priv_file, d, (unsigned)n, err);
+  }
+  if(ok) {
+    char *d = 0;
+    long n = BIO_get_mem_data(pub, &d);
+    FILE *fp = fopen(pub_file.c_str(), "wb");
+    ok = fp && fwrite(d, 1, (size_t)n, fp) == (size_t)n;
+    if(fp && fclose(fp) != 0) ok = 0;
+    if(!ok) {
+      err << clear << "Error writing " << pub_file;
+      futils_remove(pub_file.c_str());
+      futils_remove(priv_file);
+    }
+  }
+  if(priv) BIO_free_all(priv);
+  if(pub) BIO_free_all(pub);
+  return ok;
+}
+
+int EPDBGenerateKeyFile(const char *fname, unsigned len, gxString &err)
+{
+  if(len == 0) len = 128;
+  if(len < 32 || len > 4096) {
+    err << clear << "The key file size must be 32 to 4096 bytes";
+    return 0;
+  }
+  if(futils_exists(fname)) {
+    err << clear << fname << " already exists, nothing was written";
+    return 0;
+  }
+  unsigned char *buf = new unsigned char[len];
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  int ok = RAND_bytes_ex(AES_get_libctx(), buf, len, 256) == 1;
+#else
+  int ok = RAND_bytes(buf, (int)len) == 1;
+#endif
+  if(!ok) err << clear << "Cannot make random bytes for the key file";
+  else ok = EPDBWritePrivateBytes(fname, (const char *)buf, len, err);
+  memset(buf, 0, len);
+  delete[] buf;
+  return ok;
 }
 
 // ----------------------------------------------------------- // 

@@ -320,6 +320,25 @@ int EPDBIndexAddresses(POD *pod, gxList<FAU_t> &addrs, gxString &err);
 // control block is marked destroyed. Returns 0 if successful.
 int EPDBDestroy(const char *data_file, gxString &err);
 
+// 11/26/2026: SSH keys and key generation.
+// A public key buffer in the OpenSSH one line format ("ssh-rsa AAAA...
+// comment", id_rsa.pub, authorized_keys) or RFC 4716 ("---- BEGIN SSH2
+// PUBLIC KEY ----", PuTTYgen) is replaced by the same key as PEM. A PEM
+// key is left as it is. Returns 0, or -1 with err set (not RSA, damaged).
+int EPDBPublicKeyToPEM(char key[], unsigned key_buf_len, unsigned *key_len, gxString &err);
+// RSA_read_key_file() then EPDBPublicKeyToPEM()
+int EPDBReadPublicKeyFile(const char *fname, char key[], unsigned key_buf_len, unsigned *key_len, gxString &err);
+// -1 with a message saying how to convert an OpenSSH or PuTTY private key
+int EPDBCheckPrivateKeyFormat(const char key[], unsigned len, const char *fname, gxString &err);
+// A new RSA key pair: priv_file (PKCS#8 PEM, AES-256 with the passphrase,
+// owner only) and priv_file.pub.pem. bits 2048, 3072 (0 = 3072) or 4096,
+// at least the crypto policy's minimum. Returns 1 if successful.
+int EPDBGenerateRSAKeyPair(const char *priv_file, unsigned bits, const MemoryBuffer &passphrase,
+			   gxString &pub_file, gxString &err);
+// A new symmetric key file of len random bytes (0 = 128), owner only.
+// Returns 1 if successful.
+int EPDBGenerateKeyFile(const char *fname, unsigned len, gxString &err);
+
 #endif // __DB_AUTH_HPP__
 // ----------------------------------------------------------- // 
 // ------------------------------- //

@@ -488,3 +488,41 @@ printf 'short\n' > kshort.txt; chmod 600 kshort.txt
 ${TOOL} --password-file=kshort.txt --non-interactive --create-db kshort.ehd >>${logFILE} 2>&1
 [ $? -ne 0 ] && [ ! -f kshort.ehd ]
 check $? "--create-db refuses a password shorter than 8 characters"
+
+# 11/26/2026: SSH public keys, --generate-rsa-key and --generate-key-file
+rm -f kgen.pem kgen.pem.pub.pem kgen.key kssh kssh.pub kssh_pem kssh.rfc kssh_ed kssh_ed.pub kssh.ehd kssh.ehx
+printf 'KeyPass123!\n' > kgenpass.txt; chmod 600 kgenpass.txt
+${TOOL} --rsa-key-passphrase-file=kgenpass.txt --generate-rsa-key=kgen.pem >>${logFILE} 2>&1 && \
+  [ "$(stat -c %a kgen.pem)" = "600" ] && grep -q "BEGIN ENCRYPTED PRIVATE KEY" kgen.pem && \
+  openssl pkey -in kgen.pem -passin file:kgenpass.txt -noout -text 2>/dev/null | grep -q "3072 bit" && \
+  grep -q "BEGIN PUBLIC KEY" kgen.pem.pub.pem
+check $? "--generate-rsa-key writes a passphrase protected 3072 bit private key (mode 600) and file.pub.pem"
+${TOOL} --rsa-key-passphrase-file=kgenpass.txt --generate-rsa-key=kgen.pem >>${logFILE} 2>&1
+[ $? -ne 0 ]
+check $? "--generate-rsa-key never overwrites a key"
+${TOOL} --generate-key-file=kgen.key >>${logFILE} 2>&1 && [ "$(stat -c %a kgen.key)" = "600" ] && [ "$(stat -c %s kgen.key)" = "128" ] && \
+  ${TOOL} --key=kgen.key --non-interactive --create-db kgenk.ehd >>${logFILE} 2>&1 && \
+  ${TOOL} --key=kgen.key --non-interactive --list-columns kgenk.ehd >>${logFILE} 2>&1
+check $? "--generate-key-file writes 128 random bytes (mode 600) that open a new database"
+rm -f kgenk.ehd kgenk.ehx
+if command -v ssh-keygen >/dev/null 2>&1; then
+  ssh-keygen -q -t rsa -b 3072 -N 'SshPass123!' -C test -f kssh >>${logFILE} 2>&1
+  ssh-keygen -e -f kssh.pub > kssh.rfc 2>>${logFILE}
+  ssh-keygen -q -t ed25519 -N '' -f kssh_ed >>${logFILE} 2>&1
+  printf 'SshPass123!\n' > ksshpass.txt; chmod 600 ksshpass.txt
+  ${TOOL} ${A} --non-interactive --create-db kssh.ehd >>${logFILE} 2>&1
+  ${TOOL} ${A} --add-rsa-key=kssh.pub --add-username=sshuser kssh.ehd >>${logFILE} 2>&1 && \
+    ${TOOL} ${A} --add-rsa-key=kssh.rfc --add-username=rfcuser kssh.ehd >>${logFILE} 2>&1 && \
+    ${TOOL} --list-users kssh.ehd 2>>${logFILE} | grep -q "Username: rfcuser"
+  check $? "--add-rsa-key reads an OpenSSH ssh-rsa public key and an RFC 4716 (PuTTYgen) public key"
+  ${TOOL} ${A} --add-rsa-key=kssh_ed.pub --add-username=eduser kssh.ehd 2>&1 | grep -q "Only RSA keys"
+  check $? "an ssh-ed25519 key is refused with a clear message"
+  ${TOOL} --rsa-key=kssh --rsa-key-username=sshuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd 2>&1 | \
+    grep -q "ssh-keygen -p -m PEM"
+  check $? "an OpenSSH format private key gets the ssh-keygen command to convert it"
+  cp kssh kssh_pem; chmod 600 kssh_pem
+  ssh-keygen -q -p -m PEM -P 'SshPass123!' -N 'SshPass123!' -f kssh_pem >>${logFILE} 2>&1
+  ${TOOL} --rsa-key=kssh_pem --rsa-key-username=sshuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1 && \
+    ${TOOL} --rsa-key=kssh_pem --rsa-key-username=rfcuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1
+  check $? "the SSH key opens the database as both users after the private key is converted to PEM"
+fi

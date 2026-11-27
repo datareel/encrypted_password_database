@@ -180,6 +180,9 @@ int merge_policy_set = 0;
 int change_password = 0;        // --change-password
 gxString new_password;          // --new-password-fd or --new-password-file
 unsigned generate_password = 0; // --generate-password[=length]
+gxString generate_rsa_key_file;  // 11/26/2026: --generate-rsa-key=file
+unsigned rsa_key_bits = 0;       // --rsa-key-bits (0 = 3072)
+gxString generate_key_file;      // --generate-key-file=file
 int password_symbols = 0;
 gxList<EPDBRecord> input_records; // JSON or CSV records from the input
 #define NOTE if(!quiet_mode) cerr
@@ -387,6 +390,54 @@ int main(int argc, char **argv)
     cerr << "Wrote the ML-KEM-1024 private key " << generate_pq_key_file.c_str() << " (keep it private) and the public key "
 	 << pub_file.c_str() << " (give it to the database owner)" << "\n" << flush;
     if(num_files == 0) return ExitProgram(0);
+  }
+
+  // 11/26/2026: A new RSA key pair needs no database
+  if(!generate_rsa_key_file.is_null()) {
+    if(rsa_key_passphrase.is_null()) {
+      if(non_interactive || !ConsoleIsInteractive()) {
+	cerr << "ERROR: Give the passphrase of the new RSA key with --rsa-key-passphrase-file or --rsa-key-passphrase-fd" << "\n" << flush;
+	return ExitProgram(FC_EXIT_USAGE);
+      }
+      gxString again;
+      cerr << "Passphrase for the new RSA private key: " << flush;
+      int ok = consoleGetString(rsa_key_passphrase, 1);
+      cerr << "\n" << "Passphrase again: " << flush;
+      ok = ok && consoleGetString(again, 1);
+      cerr << "\n" << flush;
+      if(!ok || !(again == rsa_key_passphrase)) {
+	again.Clear(1);
+	rsa_key_passphrase.Clear(1);
+	cerr << "ERROR: The passphrases do not match" << "\n" << flush;
+	return ExitProgram(FC_EXIT_USAGE);
+      }
+      again.Clear(1);
+    }
+    MemoryBuffer pass;
+    pass.Cat(rsa_key_passphrase.GetSPtr(), rsa_key_passphrase.length());
+    rsa_key_passphrase.Clear(1);
+    gxString pub_file, gerr;
+    int ok = EPDBGenerateRSAKeyPair(generate_rsa_key_file.c_str(), rsa_key_bits, pass, pub_file, gerr);
+    pass.Clear(1);
+    if(!ok) {
+      cerr << "ERROR: " << gerr.c_str() << "\n" << flush;
+      return ExitProgram(FC_EXIT_IO);
+    }
+    cerr << "Wrote the RSA private key " << generate_rsa_key_file.c_str() << " (passphrase protected, keep it private) and the public key "
+	 << pub_file.c_str() << " (give it to the database owner)" << "\n" << flush;
+    if(num_files == 0 && generate_key_file.is_null() && !generate_password) return ExitProgram(0);
+  }
+
+  // 11/26/2026: A new symmetric key file needs no database
+  if(!generate_key_file.is_null()) {
+    gxString gerr;
+    if(!EPDBGenerateKeyFile(generate_key_file.c_str(), 0, gerr)) {
+      cerr << "ERROR: " << gerr.c_str() << "\n" << flush;
+      return ExitProgram(FC_EXIT_IO);
+    }
+    cerr << "Wrote the key file " << generate_key_file.c_str() << " (128 random bytes, only you can read it; keep it on an "
+	 << "encrypted volume or a separate device, and keep a backup: without it the database cannot be opened)" << "\n" << flush;
+    if(num_files == 0 && !generate_password) return ExitProgram(0);
   }
 
   // 10/27/2026: The password generator needs no database
@@ -1342,6 +1393,10 @@ void HelpMessage()
   cout << "          --input-format=text|json|csv (Record input format, JSON is detected by a leading { or [)" << "\n" << flush;
   cout << "          --change-password (New database password from --new-password-fd or --new-password-file, a rekey)" << "\n" << flush;
   cout << "          --generate-password[=length] (Print a random password, 8 to 256 characters, default 20)" << "\n" << flush;
+  cout << "          --generate-rsa-key=file (Make an RSA key pair: file, PEM passphrase protected with --rsa-key-passphrase-file," << "\n" << flush;
+  cout << "                 -fd or the prompt, and file.pub.pem; --rsa-key-bits=2048, 3072 (default) or 4096)" << "\n" << flush;
+  cout << "          --generate-key-file=file (Make a symmetric key file for --key: 128 random bytes, only you can read it)" << "\n" << flush;
+  cout << "          --add-rsa-key also reads an OpenSSH public key (id_rsa.pub, ssh-rsa) or a PuTTYgen SSH2 public key" << "\n" << flush;
   cout << "          --password-symbols (Use punctuation in generated passwords)" << "\n" << flush;
   cout << "          --output-file=file (Write the requested output to a new file only you can read)" << "\n" << flush;
   cout << "\n" << flush;
@@ -1699,6 +1754,12 @@ int ProcessDashDashArg(gxString &arg)
       cerr << "ERROR: " << RSA_err_string(rv) << "\n" << flush;
       return 0;
     }
+    // 11/26/2026: Say how to convert an OpenSSH or PuTTY private key
+    if(EPDBCheckPrivateKeyFormat(private_key, private_key_len, private_rsa_key_file.c_str(), ebuf) != 0) {
+      memset(private_key, 0, sizeof(private_key));
+      cerr << "ERROR: " << ebuf.c_str() << "\n" << flush;
+      return 0;
+    }
     use_private_rsa_key = 1;
     has_valid_args = 1;
   }
@@ -1835,9 +1896,11 @@ int ProcessDashDashArg(gxString &arg)
     }
     // 10/25/2026: Do not overwrite has_passphrase, which belongs to --rsa-key
     int public_key_has_passphrase = 0;
-    rv = RSA_read_key_file(public_rsa_key_file.c_str(), public_key, sizeof(public_key), &public_key_len, &public_key_has_passphrase);
-    if(rv != RSA_NO_ERROR) {
-      std::cerr << "ERROR: " << RSA_err_string(rv) << "\n" << std::flush;
+    (void)public_key_has_passphrase;
+    // 11/26/2026: Also an OpenSSH (id_rsa.pub) or PuTTYgen ssh-rsa key
+    gxString kerr;
+    if(EPDBReadPublicKeyFile(public_rsa_key_file.c_str(), public_key, sizeof(public_key), &public_key_len, kerr) != 0) {
+      std::cerr << "ERROR: " << kerr.c_str() << "\n" << std::flush;
       return 0;
     }
     add_rsa_key = 1;
@@ -2127,6 +2190,24 @@ int ProcessDashDashArg(gxString &arg)
   }
   if((arg == "new-password-file") || (arg == "new-password-fd")) {
     if(equal_arg.is_null() || ReadSecretArg(arg, equal_arg, new_password) != 0) return 0;
+    has_valid_args = 1;
+  }
+  // 11/26/2026: New RSA key pairs and symmetric key files
+  if((arg == "generate-rsa-key") || (arg == "generate-key-file")) {
+    if(equal_arg.is_null()) {
+      cerr << "ERROR: --" << arg.c_str() << " requires a file name" << "\n" << flush;
+      return 0;
+    }
+    if(arg == "generate-rsa-key") generate_rsa_key_file = equal_arg;
+    else generate_key_file = equal_arg;
+    has_valid_args = 1;
+  }
+  if(arg == "rsa-key-bits") {
+    rsa_key_bits = equal_arg.is_null() ? 0 : (unsigned)equal_arg.Atoi();
+    if(rsa_key_bits != 2048 && rsa_key_bits != 3072 && rsa_key_bits != 4096) {
+      cerr << "ERROR: --rsa-key-bits must be 2048, 3072 or 4096" << "\n" << flush;
+      return 0;
+    }
     has_valid_args = 1;
   }
   if(arg == "generate-password") {

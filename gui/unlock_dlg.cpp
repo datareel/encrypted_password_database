@@ -770,6 +770,12 @@ int UnlockDialog::RSAOpenDatabase(char private_key[RSA_max_keybuf_len], gxString
     ProgramError->Message(sbuf.c_str());
     return 0;
   }
+  // 11/26/2026: Say how to convert an OpenSSH or PuTTY private key
+  if(EPDBCheckPrivateKeyFormat(private_key, private_key_len, kf.utf8_str(), sbuf) != 0) {
+    memset(private_key, 0, private_key_len);
+    ProgramError->Message(sbuf.c_str());
+    return 0;
+  }
 
   if(rsa_username_input->GetValue().IsEmpty()) {
     message->SetLabel("Enter the username of the private RSA key");
