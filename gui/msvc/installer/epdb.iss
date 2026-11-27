@@ -84,12 +84,20 @@ UninstallDisplayIcon={app}\{#AppExe}
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "addpath"; Description: "Add the program folder to the system PATH (for epdb_auth_tool)"; GroupDescription: "Command line:"; Flags: unchecked
+Name: "addpath"; Description: "Add the program folder to the system PATH (for epdb_auth_tool and fcrypt)"; GroupDescription: "Command line:"; Flags: unchecked
 
 [Files]
 Source: "{#StageDir}\encrypted_password_database.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\epdb_auth_tool.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\smartcard_list.bat"; DestDir: "{app}"; Flags: ignoreversion
+; 11/27/2026: fcrypt, fdecrypt and fmigrate (file encryption), the fcrypt
+; release that EPDB bundles, copied into the release zip from the fcrypt
+; Windows release zip of the same version and architecture
+Source: "{#StageDir}\fcrypt.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\fdecrypt.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\fmigrate.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\..\fcrypt\README.txt"; DestDir: "{app}\docs"; DestName: "fcrypt_README.txt"; Flags: ignoreversion
+Source: "..\..\..\fcrypt\LICENSE"; DestDir: "{app}\docs"; DestName: "fcrypt_LICENSE.txt"; Flags: ignoreversion
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; DestName: "README_windows.txt"; Flags: ignoreversion
 Source: "{#StageDir}\sha256sum.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\README.txt"; DestDir: "{app}"; Flags: ignoreversion

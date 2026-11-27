@@ -189,6 +189,16 @@ $ epdb_auth_tool --generate-key-file=$HOME/.encrypted_password_database/keys/mas
 $ epdb_auth_tool --password-file=pw.txt --add-rsa-key=$HOME/.ssh/id_rsa.pub --add-username=alice team.ehd
 </pre>
 <br />
+<h3>Encrypting files with fcrypt</h3>
+Since release 2026.108 the Windows setup and zips and the Linux installer also install fcrypt, fdecrypt and fmigrate, the DataReel file encryption programs, next to epdb_auth_tool. One install gives password storage, key generation and file encryption, with no OpenSSL command line tools. The key files and RSA keys made with Tools &gt; Generate Key File, Tools &gt; Generate RSA Key Pair, <code>--generate-key-file</code> and <code>--generate-rsa-key</code> work with fcrypt as they are, and so do smart cards:
+<pre>
+$ fcrypt --key=master.key notes.txt
+$ fcrypt --key=master.key --add-rsa-key=alice.pem.pub.pem --rsa-key-username=alice notes.enc
+$ fdecrypt --rsa-key=alice.pem --rsa-key-username=alice notes.enc
+$ fdecrypt --list-users notes.enc
+</pre>
+See the fcrypt README (docs/fcrypt_README.txt in the installed folder) and <a href="https://datareel.com/fcrypt/">the fcrypt pages</a>.
+<br /><br />
 </article>
 <p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/command_line_tool.php">https://datareel.com/encrypted_password_database/help/command_line_tool.php</a></span></p>
 </div></body></html>

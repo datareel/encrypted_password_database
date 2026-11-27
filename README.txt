@@ -83,6 +83,18 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
     epdb_auth_tool --rsa-key-passphrase-file=kp.txt --generate-rsa-key=alice.pem
     epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096
     epdb_auth_tool --generate-key-file=master.key
+* fcrypt in the EPDB packages: fcrypt, fdecrypt and fmigrate (file
+  encryption, the fcrypt 2026.110 release that EPDB bundles) are
+  installed next to epdb_auth_tool by the Windows setup and zips and by
+  rh_install.sh, so one install gives password storage, key generation
+  and file encryption with no OpenSSL command line tools. The keys made
+  with Tools, Generate RSA Key Pair or --generate-rsa-key and the key
+  files made with Generate Key File or --generate-key-file work with
+  fcrypt as they are:
+    fcrypt --key=master.key notes.txt
+    fcrypt --key=master.key --add-rsa-key=alice.pem.pub.pem --rsa-key-username=alice notes.enc
+    fdecrypt --rsa-key=alice.pem --rsa-key-username=alice notes.enc
+  The fcrypt README is docs/fcrypt_README.txt.
 * Help installed with the program. Help > Help Contents (F1) opens the
   help pages of this release from the program's own folder in the web
   browser, with no network: air-gapped and classified networks, CAC
@@ -854,7 +866,8 @@ Windows installer (64-bit, administrator install):
 
 https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_setup.exe
 
-The setup installs the GUI, epdb_auth_tool.exe, smartcard_list.bat and
+The setup installs the GUI, epdb_auth_tool.exe, fcrypt.exe, fdecrypt.exe,
+fmigrate.exe (2026.108 and later), smartcard_list.bat and
 the README files to C:\Program Files\DataReel\Encrypted Password
 Database, adds Start Menu shortcuts, installs the Microsoft Visual C++
 x64 runtime if it is missing, and can add the program folder to the
@@ -1269,3 +1282,10 @@ Build the release zip first, unzip it, then:
 
 The setup is written to gui\msvc\installer\output. Keep the AppId in
 epdb.iss for every release so new setups upgrade in place.
+
+The release zips carry fcrypt.exe, fdecrypt.exe and fmigrate.exe from the
+fcrypt Windows release zip of the bundled fcrypt version (fcrypt/version.txt)
+and the same architecture (x64 or the 32-bit zip), and the setup needs
+them. The RHEL package carries fcrypt, fdecrypt and fmigrate in each
+rhelN folder from the fcrypt RHEL package (rhel8 with rhel8, and so on,
+listed in that folder's sha256sum.txt), and docs/fcrypt_README.txt.

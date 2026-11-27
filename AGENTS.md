@@ -152,6 +152,7 @@ line tool can make a database (`--create-db`) and name its columns
 | --- | --- | --- |
 | GUI | `~/.encrypted_password_database/bin/encrypted_password_database` | `encrypted_password_database.exe` (setup: `C:\Program Files\DataReel\Encrypted Password Database`, 32-bit: `C:\Program Files (x86)\...`) |
 | Command line tool | `~/.encrypted_password_database/bin/epdb_auth_tool` | `epdb_auth_tool.exe` |
+| File encryption (2026.108 and later) | `fcrypt`, `fdecrypt`, `fmigrate` in the same `bin` folder | `fcrypt.exe`, `fdecrypt.exe`, `fmigrate.exe` next to the GUI |
 | User folder | `~/.encrypted_password_database` (mode 700; `bin`, `data`, `keys`, `certs`, `backups`, `logs`, `docs`, `help` (2026.108 and later, the installed help pages)) | `%USERPROFILE%\.encrypted_password_database` |
 | GUI settings | `encrypted_password_database.cfg` in the user folder | `encrypted_password_database.ini` in the user folder |
 | Database | `name.ehd` (data) and `name.ehx` (index), always together | same |

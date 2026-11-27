@@ -103,6 +103,15 @@ if [ ! -f ${HOME}/.encrypted_password_database/bin/epdb_auth_tool ]; then
     exit 1
 fi
 
+# 11/27/2026: fcrypt, fdecrypt and fmigrate (file encryption), the fcrypt
+# release that EPDB bundles, built for the same RHEL release and OpenSSL
+for p in fcrypt fdecrypt fmigrate; do
+    if [ -f ${BUILD}/${p} ]; then
+	/bin/cp -fv ${BUILD}/${p} ${HOME}/.encrypted_password_database/bin/.
+	chmod 755 ${HOME}/.encrypted_password_database/bin/${p}
+    fi
+done
+
 echo "Installing Desktop files"
 /bin/mkdir -pv ${HOME}/.local/share/applications
 /bin/mkdir -pv ${HOME}/.local/share/icons
