@@ -68,10 +68,12 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   "ssh-rsa AAAA...") and the SSH2 format that PuTTYgen saves, wherever a
   public key is used: the New Database and Add User dialogs,
   epdb_auth_tool --add-rsa-key and the --rekey input. Ed25519 and ECDSA
-  SSH keys get a clear message (RSA keys only). An OpenSSH format
-  private key (BEGIN OPENSSH PRIVATE KEY) or a PuTTY .ppk gets the
-  command or menu that converts it: ssh-keygen -p -m PEM -f id_rsa, or
-  PuTTYgen Conversions, Export OpenSSH key.
+  SSH keys get a clear message (RSA keys only). An RSA private key in
+  the OpenSSH format (BEGIN OPENSSH PRIVATE KEY, what ssh-keygen writes
+  by default) opens the database as it is, with or without a
+  passphrase (bcrypt key derivation and AES, as OpenSSH; the file is not
+  changed). A PuTTY .ppk gets the PuTTYgen menu that exports it
+  (Conversions, Export OpenSSH key).
   GUI: Tools, Generate RSA Key Pair writes a private key (PKCS#8 PEM,
   AES-256 with the passphrase, only you can read it) and its public key
   (name.pub.pem), 2048, 3072 (default) or 4096 bits and at least the

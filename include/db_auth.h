@@ -328,8 +328,15 @@ int EPDBDestroy(const char *data_file, gxString &err);
 int EPDBPublicKeyToPEM(char key[], unsigned key_buf_len, unsigned *key_len, gxString &err);
 // RSA_read_key_file() then EPDBPublicKeyToPEM()
 int EPDBReadPublicKeyFile(const char *fname, char key[], unsigned key_buf_len, unsigned *key_len, gxString &err);
-// -1 with a message saying how to convert an OpenSSH or PuTTY private key
+// -1 with a message saying how to convert a PuTTY private key
 int EPDBCheckPrivateKeyFormat(const char key[], unsigned len, const char *fname, gxString &err);
+// 1 for an OpenSSH format private key ("BEGIN OPENSSH PRIVATE KEY"),
+// with has_passphrase set when it is encrypted
+int EPDBIsOpenSSHPrivateKey(const char key[], unsigned len, int *has_passphrase = 0);
+// Decrypts an OpenSSH format RSA private key (bcrypt KDF, AES-CTR or
+// AES-CBC, or none) into an unencrypted PEM key in pem (wipe it after
+// use). Returns 0, or -1 with err set (wrong passphrase, not RSA).
+int EPDBOpenSSHPrivateKeyToPEM(const char key[], unsigned len, const char *passphrase, MemoryBuffer &pem, gxString &err);
 // A new RSA key pair: priv_file (PKCS#8 PEM, AES-256 with the passphrase,
 // owner only) and priv_file.pub.pem. bits 2048, 3072 (0 = 3072) or 4096,
 // at least the crypto policy's minimum. Returns 1 if successful.

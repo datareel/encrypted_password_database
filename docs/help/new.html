@@ -63,11 +63,12 @@ You can also use your SSH RSA key pair. Since release 2026.108 the public key ca
 <pre>
 > ssh-keygen -f ~/.ssh/id_rsa.pub -m 'PKCS8' -e > ~/.ssh/id_rsa_pub.pem
 </pre>
-To open the database the private key must be in PEM format and passphrase protected. New OpenSSH keys are saved in the OpenSSH format (BEGIN OPENSSH PRIVATE KEY), which the program tells you to convert. This command converts the key to PEM in place, keeping its passphrase (ssh still uses the key afterwards), and adds a passphrase if it has none:
+To open the database choose your private key as it is: since release 2026.108 the OpenSSH format that ssh-keygen writes (BEGIN OPENSSH PRIVATE KEY) is read directly, and the key file is not changed. Older releases need the key in PEM format; this command converts it in place, keeping its passphrase (ssh still uses the key afterwards):
 <br /><br />
 <pre>
 > ssh-keygen -p -m PEM -f ${HOME}/.ssh/id_rsa
 </pre>
+Protect the private key with a passphrase. To add one to an SSH key that has none: <code>ssh-keygen -p -f ${HOME}/.ssh/id_rsa</code>.
 For a PuTTY key (.ppk) on Windows, load it in PuTTYgen and use Conversions &gt; Export OpenSSH key, then open the database with the exported file.
 <h4>Smart card or token</h4>
 Check Smart card or token and choose the card's encryption certificate in the list of cards (the list reads the cards without a PIN). Enter the username, it defaults to the username you are logged in as. Also use a master password, so the database can still be opened if the card is lost or locked.

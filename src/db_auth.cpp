@@ -1049,6 +1049,19 @@ int DatabaseUserAuth::DecryptWithRSAKey(char private_key[], unsigned private_key
   if(LoadStaticDataBlocks() != 0) return -1;
   if(ERROR_LEVEL != 0) return ERROR_LEVEL;
 
+  // 11/26/2026: An OpenSSH format private key is read here and used as a
+  // PEM key in memory, wiped on return. The file is not changed.
+  struct WipedBuffer { MemoryBuffer b; ~WipedBuffer() { b.Clear(1); } } ssh_pem;
+  if(EPDBIsOpenSSHPrivateKey(private_key, private_key_len)) {
+    if(EPDBOpenSSHPrivateKeyToPEM(private_key, private_key_len, passphrase, ssh_pem.b, err) != 0) {
+      ERROR_LEVEL = -1;
+      return ERROR_LEVEL;
+    }
+    private_key = (char *)ssh_pem.b.m_buf();
+    private_key_len = ssh_pem.b.length();
+    passphrase = 0;
+  }
+
   gxListNode<StaticDataBlock> *list_ptr = static_block_list.GetHead();
   if(!list_ptr) {
     ERROR_LEVEL = -1;
@@ -3255,6 +3268,7 @@ int EPDBDestroy(const char *data_file, gxString &err)
 #include <openssl/param_build.h>
 #include <openssl/core_names.h>
 #include <openssl/encoder.h>
+#include <openssl/params.h>
 #endif
 
 static int EPDBKeyHas(const char *key, unsigned len, const char *s)
@@ -3458,11 +3472,6 @@ int EPDBReadPublicKeyFile(const char *fname, char key[], unsigned key_buf_len, u
 
 int EPDBCheckPrivateKeyFormat(const char key[], unsigned len, const char *fname, gxString &err)
 {
-  if(EPDBKeyHas(key, len, "BEGIN OPENSSH PRIVATE KEY")) {
-    err << clear << fname << " is in the OpenSSH private key format, which this program cannot read. "
-	<< "Convert it to PEM, keeping its passphrase (OpenSSH still uses it): ssh-keygen -p -m PEM -f " << fname;
-    return -1;
-  }
   if(len >= 19 && memcmp(key, "PuTTY-User-Key-File", 19) == 0) {
     err << clear << fname << " is a PuTTY key (.ppk), which this program cannot read. In PuTTYgen load it and use "
 	<< "Conversions, Export OpenSSH key, then use the exported file";
@@ -3596,6 +3605,392 @@ int EPDBGenerateKeyFile(const char *fname, unsigned len, gxString &err)
   memset(buf, 0, len);
   delete[] buf;
   return ok;
+}
+
+
+// ----------------------------------------------------------- //
+// 11/26/2026: OpenSSH format private keys ("BEGIN OPENSSH PRIVATE KEY",
+// what ssh-keygen writes since OpenSSH 7.8). The key is decrypted with
+// bcrypt_pbkdf (the OpenBSD algorithm, written here from its
+// description: OpenSSL has no bcrypt) and AES, and handed to the RSA
+// code as a PEM key in memory. The file is not changed.
+// ----------------------------------------------------------- //
+#include "epdb_bf_init.h"
+#include <openssl/sha.h>
+
+struct EPDBBlowfish {
+  unsigned int S[4][256];
+  unsigned int P[18];
+};
+
+static inline unsigned int EPDBBfF(const EPDBBlowfish *c, unsigned int x)
+{
+  return ((c->S[0][x >> 24] + c->S[1][(x >> 16) & 0xff]) ^ c->S[2][(x >> 8) & 0xff]) + c->S[3][x & 0xff];
+}
+
+static void EPDBBfEncipher(const EPDBBlowfish *c, unsigned int *xl, unsigned int *xr)
+{
+  unsigned int L = *xl, R = *xr;
+  L ^= c->P[0];
+  for(int i = 1; i <= 16; i += 2) {
+    R ^= EPDBBfF(c, L) ^ c->P[i];
+    L ^= EPDBBfF(c, R) ^ c->P[i+1];
+  }
+  *xl = R ^ c->P[17];
+  *xr = L;
+}
+
+static unsigned int EPDBBfStream2Word(const unsigned char *data, unsigned databytes, unsigned *current)
+{
+  unsigned int temp = 0;
+  unsigned j = *current;
+  for(int i = 0; i < 4; i++, j++) {
+    if(j >= databytes) j = 0;
+    temp = (temp << 8) | data[j];
+  }
+  *current = j;
+  return temp;
+}
+
+static void EPDBBfInit(EPDBBlowfish *c)
+{
+  memcpy(c->P, epdb_bf_init_P, sizeof(c->P));
+  memcpy(c->S, epdb_bf_init_S, sizeof(c->S));
+}
+
+static void EPDBBfExpandState(EPDBBlowfish *c, const unsigned char *data, unsigned databytes,
+			      const unsigned char *key, unsigned keybytes)
+// The expensive key schedule: data (the salt) is mixed in. data == 0 is
+// Blowfish_expand0state.
+{
+  unsigned j = 0;
+  for(int i = 0; i < 18; i++) c->P[i] ^= EPDBBfStream2Word(key, keybytes, &j);
+  j = 0;
+  unsigned int l = 0, r = 0;
+  for(int i = 0; i < 18; i += 2) {
+    if(data) {
+      l ^= EPDBBfStream2Word(data, databytes, &j);
+      r ^= EPDBBfStream2Word(data, databytes, &j);
+    }
+    EPDBBfEncipher(c, &l, &r);
+    c->P[i] = l;
+    c->P[i+1] = r;
+  }
+  for(int i = 0; i < 4; i++) {
+    for(int k = 0; k < 256; k += 2) {
+      if(data) {
+	l ^= EPDBBfStream2Word(data, databytes, &j);
+	r ^= EPDBBfStream2Word(data, databytes, &j);
+      }
+      EPDBBfEncipher(c, &l, &r);
+      c->S[i][k] = l;
+      c->S[i][k+1] = r;
+    }
+  }
+}
+
+static void EPDBBcryptHash(const unsigned char sha2pass[64], const unsigned char sha2salt[64], unsigned char out[32])
+{
+  static const unsigned char ciphertext[] = "OxychromaticBlowfishSwatDynamite";
+  EPDBBlowfish st;
+  unsigned int cdata[8];
+  EPDBBfInit(&st);
+  EPDBBfExpandState(&st, sha2salt, 64, sha2pass, 64);
+  for(int i = 0; i < 64; i++) {
+    EPDBBfExpandState(&st, 0, 0, sha2salt, 64);
+    EPDBBfExpandState(&st, 0, 0, sha2pass, 64);
+  }
+  unsigned j = 0;
+  for(int i = 0; i < 8; i++) cdata[i] = EPDBBfStream2Word(ciphertext, 32, &j);
+  for(int i = 0; i < 64; i++) {
+    for(int b = 0; b < 8; b += 2) EPDBBfEncipher(&st, &cdata[b], &cdata[b+1]);
+  }
+  for(int i = 0; i < 8; i++) {
+    out[4*i+3] = (unsigned char)((cdata[i] >> 24) & 0xff);
+    out[4*i+2] = (unsigned char)((cdata[i] >> 16) & 0xff);
+    out[4*i+1] = (unsigned char)((cdata[i] >> 8) & 0xff);
+    out[4*i+0] = (unsigned char)(cdata[i] & 0xff);
+  }
+  OPENSSL_cleanse(cdata, sizeof(cdata));
+  OPENSSL_cleanse(&st, sizeof(st));
+}
+
+static int EPDBSHA512(const unsigned char *d, size_t n, unsigned char out[64])
+{
+  unsigned int len = 0;
+  return EVP_Digest(d, n, out, &len, EVP_sha512(), 0) == 1 && len == 64;
+}
+
+static int EPDBBcryptPBKDF(const char *pass, size_t passlen, const unsigned char *salt, size_t saltlen,
+			   unsigned char *key, size_t keylen, unsigned rounds)
+// bcrypt_pbkdf() as in OpenBSD and OpenSSH. Returns 0 if successful.
+{
+  if(rounds < 1 || passlen == 0 || saltlen == 0 || saltlen > 1024 || keylen == 0 || keylen > 32 * 32) return -1;
+  unsigned char sha2pass[64], sha2salt[64], out[32], tmpout[32];
+  size_t origkeylen = keylen;
+  size_t stride = (keylen + sizeof(out) - 1) / sizeof(out);
+  size_t amt = (keylen + stride - 1) / stride;
+  unsigned char *countsalt = new unsigned char[saltlen + 4];
+  memcpy(countsalt, salt, saltlen);
+  int ok = EPDBSHA512((const unsigned char *)pass, passlen, sha2pass);
+  for(unsigned count = 1; ok && keylen > 0; count++) {
+    countsalt[saltlen+0] = (unsigned char)((count >> 24) & 0xff);
+    countsalt[saltlen+1] = (unsigned char)((count >> 16) & 0xff);
+    countsalt[saltlen+2] = (unsigned char)((count >> 8) & 0xff);
+    countsalt[saltlen+3] = (unsigned char)(count & 0xff);
+    ok = EPDBSHA512(countsalt, saltlen + 4, sha2salt);
+    if(!ok) break;
+    EPDBBcryptHash(sha2pass, sha2salt, tmpout);
+    memcpy(out, tmpout, sizeof(out));
+    for(unsigned i = 1; ok && i < rounds; i++) {
+      ok = EPDBSHA512(tmpout, sizeof(tmpout), sha2salt);
+      EPDBBcryptHash(sha2pass, sha2salt, tmpout);
+      for(size_t k = 0; k < sizeof(out); k++) out[k] ^= tmpout[k];
+    }
+    if(amt > keylen) amt = keylen;
+    size_t i;
+    for(i = 0; i < amt; i++) {
+      size_t dest = i * stride + (count - 1);
+      if(dest >= origkeylen) break;
+      key[dest] = out[i];
+    }
+    keylen -= i;
+  }
+  OPENSSL_cleanse(sha2pass, sizeof(sha2pass));
+  OPENSSL_cleanse(sha2salt, sizeof(sha2salt));
+  OPENSSL_cleanse(out, sizeof(out));
+  OPENSSL_cleanse(tmpout, sizeof(tmpout));
+  OPENSSL_cleanse(countsalt, saltlen + 4);
+  delete[] countsalt;
+  return ok ? 0 : -1;
+}
+
+static int EPDBOpenSSHBlob(const char key[], unsigned len, MemoryBuffer &blob)
+// The base64 body between the OpenSSH private key lines
+{
+  gxString text;
+  text.InsertAt(0, key, len);
+  int b = text.Find("-----BEGIN OPENSSH PRIVATE KEY-----");
+  int e = text.Find("-----END OPENSSH PRIVATE KEY-----");
+  if(b < 0 || e < 0 || e <= b) return -1;
+  unsigned start = (unsigned)b + (unsigned)strlen("-----BEGIN OPENSSH PRIVATE KEY-----");
+  gxString b64;
+  b64.InsertAt(0, text.c_str() + start, (unsigned)e - start);
+  int rv = EPDBBase64Decode(b64, blob);
+  SecureWipe(text);
+  SecureWipe(b64);
+  return rv;
+}
+
+static gxString EPDBSSHStr(const unsigned char *p, unsigned len)
+{
+  gxString s;
+  s.InsertAt(0, (const char *)p, len);
+  return s;
+}
+
+int EPDBIsOpenSSHPrivateKey(const char key[], unsigned len, int *has_passphrase)
+{
+  if(!EPDBKeyHas(key, len, "BEGIN OPENSSH PRIVATE KEY")) return 0;
+  if(has_passphrase) {
+    *has_passphrase = 1;
+    MemoryBuffer blob;
+    if(EPDBOpenSSHBlob(key, len, blob) == 0 && blob.length() > 15 && memcmp(blob.m_buf(), "openssh-key-v1", 15) == 0) {
+      unsigned pos = 15, n = 0;
+      const unsigned char *p = 0;
+      if(EPDBSSHString(blob, pos, &p, n) == 0 && EPDBSSHStr(p, n) == "none") *has_passphrase = 0;
+    }
+    blob.Clear(1);
+  }
+  return 1;
+}
+
+static BIGNUM *EPDBSSHMpint(const MemoryBuffer &blob, unsigned &pos)
+{
+  const unsigned char *p = 0;
+  unsigned n = 0;
+  if(EPDBSSHString(blob, pos, &p, n) != 0) return 0;
+  return BN_bin2bn(p, (int)n, 0);
+}
+
+int EPDBOpenSSHPrivateKeyToPEM(const char key[], unsigned len, const char *passphrase, MemoryBuffer &pem, gxString &err)
+{
+  pem.Clear(1);
+  MemoryBuffer blob;
+  if(EPDBOpenSSHBlob(key, len, blob) != 0 || blob.length() < 15 || memcmp(blob.m_buf(), "openssh-key-v1", 15) != 0) {
+    err << clear << "The OpenSSH private key is damaged";
+    return -1;
+  }
+  unsigned pos = 15, n = 0;
+  const unsigned char *p = 0;
+  gxString cipher, kdf;
+  const unsigned char *kdfopt = 0, *enc = 0;
+  unsigned kdfopt_len = 0, enc_len = 0, nkeys = 0;
+  int bad = EPDBSSHString(blob, pos, &p, n) != 0;
+  if(!bad) { cipher = EPDBSSHStr(p, n); bad = EPDBSSHString(blob, pos, &p, n) != 0; }
+  if(!bad) { kdf = EPDBSSHStr(p, n); bad = EPDBSSHString(blob, pos, &kdfopt, kdfopt_len) != 0; }
+  if(!bad) {
+    const unsigned char *b = (const unsigned char *)blob.m_buf();
+    bad = pos + 4 > blob.length();
+    if(!bad) { nkeys = ((unsigned)b[pos] << 24) | ((unsigned)b[pos+1] << 16) | ((unsigned)b[pos+2] << 8) | b[pos+3]; pos += 4; }
+  }
+  if(!bad) bad = nkeys != 1 || EPDBSSHString(blob, pos, &p, n) != 0; // The public key
+  if(!bad) bad = EPDBSSHString(blob, pos, &enc, enc_len) != 0;
+  if(bad) {
+    blob.Clear(1);
+    err << clear << "The OpenSSH private key is damaged";
+    return -1;
+  }
+  // The cipher: AES in CTR or CBC mode, or none
+  const EVP_CIPHER *evp = 0;
+  unsigned keylen = 0, ivlen = 16;
+  if(cipher == "none") ivlen = 0;
+  else if(cipher == "aes256-ctr") { evp = EVP_aes_256_ctr(); keylen = 32; }
+  else if(cipher == "aes192-ctr") { evp = EVP_aes_192_ctr(); keylen = 24; }
+  else if(cipher == "aes128-ctr") { evp = EVP_aes_128_ctr(); keylen = 16; }
+  else if(cipher == "aes256-cbc") { evp = EVP_aes_256_cbc(); keylen = 32; }
+  else if(cipher == "aes128-cbc") { evp = EVP_aes_128_cbc(); keylen = 16; }
+  else {
+    blob.Clear(1);
+    err << clear << "The OpenSSH private key is encrypted with " << cipher.c_str() << ", which this program cannot read. "
+	<< "Convert it to PEM: ssh-keygen -p -m PEM -f <file>";
+    return -1;
+  }
+  MemoryBuffer plain;
+  if(evp) {
+    if(kdf != "bcrypt") {
+      blob.Clear(1);
+      err << clear << "The OpenSSH private key uses the key derivation " << kdf.c_str() << ", only bcrypt is known";
+      return -1;
+    }
+    if(!passphrase || !*passphrase) {
+      blob.Clear(1);
+      err << clear << "This OpenSSH private key has a passphrase, enter it";
+      return -1;
+    }
+    // kdfoptions: string salt, uint32 rounds
+    MemoryBuffer opt;
+    opt.Cat(kdfopt, kdfopt_len);
+    unsigned opos = 0, salt_len = 0;
+    const unsigned char *salt = 0;
+    int obad = EPDBSSHString(opt, opos, &salt, salt_len) != 0 || opos + 4 > opt.length();
+    unsigned rounds = 0;
+    if(!obad) {
+      const unsigned char *b = (const unsigned char *)opt.m_buf() + opos;
+      rounds = ((unsigned)b[0] << 24) | ((unsigned)b[1] << 16) | ((unsigned)b[2] << 8) | b[3];
+      obad = rounds == 0 || rounds > 100000;
+    }
+    unsigned char kiv[64];
+    if(obad || EPDBBcryptPBKDF(passphrase, strlen(passphrase), salt, salt_len, kiv, keylen + ivlen, rounds) != 0) {
+      blob.Clear(1);
+      err << clear << "Cannot derive the key of the OpenSSH private key";
+      return -1;
+    }
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    unsigned char *out = new unsigned char[enc_len + 32];
+    int o1 = 0, o2 = 0;
+    int ok = ctx && EVP_DecryptInit_ex(ctx, evp, 0, kiv, kiv + keylen) == 1 &&
+      EVP_CIPHER_CTX_set_padding(ctx, 0) == 1 &&
+      EVP_DecryptUpdate(ctx, out, &o1, enc, (int)enc_len) == 1 &&
+      EVP_DecryptFinal_ex(ctx, out + o1, &o2) == 1;
+    if(ctx) EVP_CIPHER_CTX_free(ctx);
+    OPENSSL_cleanse(kiv, sizeof(kiv));
+    if(ok) plain.Cat(out, (unsigned)(o1 + o2));
+    OPENSSL_cleanse(out, enc_len + 32);
+    delete[] out;
+    if(!ok) {
+      blob.Clear(1);
+      err << clear << "Cannot decrypt the OpenSSH private key";
+      return -1;
+    }
+  }
+  else plain.Cat(enc, enc_len);
+  blob.Clear(1);
+
+  // checkint twice (equal when the passphrase is right), then the key
+  const unsigned char *b = (const unsigned char *)plain.m_buf();
+  if(plain.length() < 8 || memcmp(b, b + 4, 4) != 0) {
+    plain.Clear(1);
+    err << clear << "The passphrase did not open the OpenSSH private key";
+    return -1;
+  }
+  pos = 8;
+  if(EPDBSSHString(plain, pos, &p, n) != 0 || EPDBSSHStr(p, n) != "ssh-rsa") {
+    gxString t = (pos > 8 && n < 64) ? EPDBSSHStr(p, n) : gxString("unknown");
+    plain.Clear(1);
+    err << clear << "The OpenSSH private key is a " << t.c_str() << " key. Only RSA keys can be used";
+    return -1;
+  }
+  BIGNUM *bn_n = EPDBSSHMpint(plain, pos);
+  BIGNUM *bn_e = EPDBSSHMpint(plain, pos);
+  BIGNUM *bn_d = EPDBSSHMpint(plain, pos);
+  BIGNUM *bn_iqmp = EPDBSSHMpint(plain, pos);
+  BIGNUM *bn_p = EPDBSSHMpint(plain, pos);
+  BIGNUM *bn_q = EPDBSSHMpint(plain, pos);
+  plain.Clear(1);
+  BIGNUM *bn_dmp1 = BN_new(), *bn_dmq1 = BN_new(), *t1 = BN_new();
+  BN_CTX *bctx = BN_CTX_new();
+  int ok = bn_n && bn_e && bn_d && bn_iqmp && bn_p && bn_q && bn_dmp1 && bn_dmq1 && t1 && bctx &&
+    BN_sub(t1, bn_p, BN_value_one()) && BN_mod(bn_dmp1, bn_d, t1, bctx) &&
+    BN_sub(t1, bn_q, BN_value_one()) && BN_mod(bn_dmq1, bn_d, t1, bctx);
+  EVP_PKEY *pkey = 0;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  OSSL_PARAM_BLD *bld = ok ? OSSL_PARAM_BLD_new() : 0;
+  OSSL_PARAM *params = 0;
+  if(bld && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, bn_n) && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, bn_e) &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_D, bn_d) &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_FACTOR1, bn_p) && OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_FACTOR2, bn_q) &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_EXPONENT1, bn_dmp1) &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_EXPONENT2, bn_dmq1) &&
+     OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_COEFFICIENT1, bn_iqmp)) {
+    params = OSSL_PARAM_BLD_to_param(bld);
+  }
+  EVP_PKEY_CTX *pctx = params ? EVP_PKEY_CTX_new_from_name(AES_get_libctx(), "RSA", 0) : 0;
+  if(!pctx || EVP_PKEY_fromdata_init(pctx) != 1 || EVP_PKEY_fromdata(pctx, &pkey, EVP_PKEY_KEYPAIR, params) != 1) pkey = 0;
+  if(pctx) EVP_PKEY_CTX_free(pctx);
+  if(params) OSSL_PARAM_free(params);
+  if(bld) OSSL_PARAM_BLD_free(bld);
+  BN_clear_free(bn_n); BN_clear_free(bn_e); BN_clear_free(bn_d); BN_clear_free(bn_iqmp);
+  BN_clear_free(bn_p); BN_clear_free(bn_q); BN_clear_free(bn_dmp1); BN_clear_free(bn_dmq1);
+#else
+  RSA *rsa = ok ? RSA_new() : 0;
+  if(rsa && RSA_set0_key(rsa, bn_n, bn_e, bn_d) == 1) {
+    bn_n = bn_e = bn_d = 0;
+    if(RSA_set0_factors(rsa, bn_p, bn_q) == 1) {
+      bn_p = bn_q = 0;
+      if(RSA_set0_crt_params(rsa, bn_dmp1, bn_dmq1, bn_iqmp) == 1) {
+	bn_dmp1 = bn_dmq1 = bn_iqmp = 0;
+	pkey = EVP_PKEY_new();
+	if(pkey && EVP_PKEY_assign_RSA(pkey, rsa) == 1) rsa = 0;
+	else if(pkey) { EVP_PKEY_free(pkey); pkey = 0; }
+      }
+    }
+  }
+  if(rsa) RSA_free(rsa);
+  BN_clear_free(bn_n); BN_clear_free(bn_e); BN_clear_free(bn_d); BN_clear_free(bn_iqmp);
+  BN_clear_free(bn_p); BN_clear_free(bn_q); BN_clear_free(bn_dmp1); BN_clear_free(bn_dmq1);
+#endif
+  if(t1) BN_free(t1);
+  if(bctx) BN_CTX_free(bctx);
+  if(!pkey) {
+    err << clear << "Cannot read the RSA numbers of the OpenSSH private key";
+    return -1;
+  }
+  BIO *bio = BIO_new(BIO_s_mem());
+  ok = bio && PEM_write_bio_PrivateKey(bio, pkey, 0, 0, 0, 0, 0) == 1;
+  EVP_PKEY_free(pkey);
+  if(ok) {
+    char *d = 0;
+    long dlen = BIO_get_mem_data(bio, &d);
+    pem.Cat(d, (unsigned)dlen);
+    OPENSSL_cleanse(d, (size_t)dlen);
+  }
+  if(bio) BIO_free_all(bio);
+  if(!ok) {
+    err << clear << "Cannot read the OpenSSH private key";
+    return -1;
+  }
+  return 0;
 }
 
 // ----------------------------------------------------------- // 

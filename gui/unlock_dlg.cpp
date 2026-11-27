@@ -771,6 +771,7 @@ int UnlockDialog::RSAOpenDatabase(char private_key[RSA_max_keybuf_len], gxString
     return 0;
   }
   // 11/26/2026: Say how to convert an OpenSSH or PuTTY private key
+  EPDBIsOpenSSHPrivateKey(private_key, private_key_len, &has_passphrase); // 11/26/2026
   if(EPDBCheckPrivateKeyFormat(private_key, private_key_len, kf.utf8_str(), sbuf) != 0) {
     memset(private_key, 0, private_key_len);
     ProgramError->Message(sbuf.c_str());

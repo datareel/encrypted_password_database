@@ -517,9 +517,23 @@ if command -v ssh-keygen >/dev/null 2>&1; then
   check $? "--add-rsa-key reads an OpenSSH ssh-rsa public key and an RFC 4716 (PuTTYgen) public key"
   ${TOOL} ${A} --add-rsa-key=kssh_ed.pub --add-username=eduser kssh.ehd 2>&1 | grep -q "Only RSA keys"
   check $? "an ssh-ed25519 key is refused with a clear message"
-  ${TOOL} --rsa-key=kssh --rsa-key-username=sshuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd 2>&1 | \
-    grep -q "ssh-keygen -p -m PEM"
-  check $? "an OpenSSH format private key gets the ssh-keygen command to convert it"
+  grep -q "BEGIN OPENSSH PRIVATE KEY" kssh && \
+    ${TOOL} --rsa-key=kssh --rsa-key-username=sshuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1 && \
+    ${TOOL} --rsa-key=kssh --rsa-key-username=rfcuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1
+  check $? "an OpenSSH format private key (bcrypt, aes256-ctr) opens the database as it is"
+  printf 'WrongPass123!\n' > kwrong.txt; chmod 600 kwrong.txt
+  ${TOOL} --rsa-key=kssh --rsa-key-username=sshuser --rsa-key-passphrase-file=kwrong.txt --non-interactive --list-columns kssh.ehd 2>&1 | \
+    grep -q "passphrase did not open the OpenSSH private key"
+  check $? "a wrong passphrase for an OpenSSH private key is refused with a clear message"
+  ${TOOL} --rsa-key=kssh --rsa-key-username=sshuser --non-interactive --list-columns kssh.ehd 2>&1 | grep -q "has a passphrase"
+  check $? "an encrypted OpenSSH private key asks for its passphrase"
+  rm -f kssh_np kssh_np.pub
+  ssh-keygen -q -t rsa -b 2048 -N '' -C np -f kssh_np >>${logFILE} 2>&1
+  ${TOOL} ${A} --add-rsa-key=kssh_np.pub --add-username=npuser kssh.ehd >>${logFILE} 2>&1 && \
+    ${TOOL} --rsa-key=kssh_np --rsa-key-username=npuser --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1
+  check $? "an OpenSSH private key with no passphrase opens the database"
+  ${TOOL} --rsa-key=kssh_ed --rsa-key-username=sshuser --non-interactive --list-columns kssh.ehd 2>&1 | grep -q "Only RSA keys"
+  check $? "an OpenSSH ed25519 private key is refused with a clear message"
   cp kssh kssh_pem; chmod 600 kssh_pem
   ssh-keygen -q -p -m PEM -P 'SshPass123!' -N 'SshPass123!' -f kssh_pem >>${logFILE} 2>&1
   ${TOOL} --rsa-key=kssh_pem --rsa-key-username=sshuser --rsa-key-passphrase-file=ksshpass.txt --non-interactive --list-columns kssh.ehd >>${logFILE} 2>&1 && \

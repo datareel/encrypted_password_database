@@ -1755,6 +1755,7 @@ int ProcessDashDashArg(gxString &arg)
       return 0;
     }
     // 11/26/2026: Say how to convert an OpenSSH or PuTTY private key
+    EPDBIsOpenSSHPrivateKey(private_key, private_key_len, &has_passphrase); // 11/26/2026
     if(EPDBCheckPrivateKeyFormat(private_key, private_key_len, private_rsa_key_file.c_str(), ebuf) != 0) {
       memset(private_key, 0, sizeof(private_key));
       cerr << "ERROR: " << ebuf.c_str() << "\n" << flush;
