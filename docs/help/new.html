@@ -83,7 +83,7 @@ ActivClient  CAC                  the long hex ID of "Encryption - NAME",
 </pre>
 Do not use 01 (PIV Authentication), 02 (Digital Signature) or 04 (Card Authentication). The card key must be RSA, EC keys are not supported.
 <br /><br />
-The program loads the card's PKCS#11 module directly, no OpenSSL engine is needed. On Linux it uses OpenSC (/usr/lib64/opensc-pkcs11.so). On Windows it uses ActivClient when it is installed, otherwise OpenSC. A different module can be chosen in the Unlock dialog under Smart card &gt; Advanced, or in the configuration file:
+The program loads the card's PKCS#11 module directly, no OpenSSL engine is needed. On Linux it uses OpenSC (/usr/lib64/opensc-pkcs11.so on RHEL and Fedora; since 2026.108 also /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so on Debian and Ubuntu and the SUSE and Arch folders are found). On Windows it uses ActivClient when it is installed, otherwise OpenSC. A different module can be chosen in the Unlock dialog under Smart card &gt; Advanced, or in the configuration file:
 <br /><br />
 <pre>
 &gt; vi ${HOME}/.encrypted_password_database/encrypted_password_database.cfg

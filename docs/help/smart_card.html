@@ -7,7 +7,7 @@
 <p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
 <h1 class="help-title">Using Smart Cards (DoD CAC, PIV, YubiKey)</h1>
 <article class="dr2-doc">
-A smart card can open an Encrypted Password Database: the database key is wrapped with the RSA key of the card's encryption cert, and only that card, with its PIN, can unwrap it. Since release 2026.102 the program supports smart cards on RHEL 8, 9 and 10 and 64-bit Windows, tested with a DoD CAC through ActivClient and OpenSC and with a YubiKey PIV key through OpenSC. A database given smart card access on Linux opens on Windows with the same card.
+A smart card can open an Encrypted Password Database: the database key is wrapped with the RSA key of the card's encryption cert, and only that card, with its PIN, can unwrap it. Since release 2026.102 the program supports smart cards on RHEL 8, 9 and 10 and 64-bit Windows (since 2026.108 on any x86_64 Linux), tested with a DoD CAC through ActivClient and OpenSC and with a YubiKey PIV key through OpenSC. A database given smart card access on Linux opens on Windows with the same card.
 <br /><br />
 
 <h4>Setup</h4>
@@ -17,7 +17,7 @@ A smart card can open an Encrypted Password Database: the database key is wrappe
 &gt; sudo dnf install opensc pcsc-lite pcsc-lite-ccid
 &gt; sudo systemctl enable --now pcscd
 </pre>
-The program uses the OpenSC PKCS#11 module /usr/lib64/opensc-pkcs11.so.
+The program uses the OpenSC PKCS#11 module /usr/lib64/opensc-pkcs11.so (RHEL, Fedora), or since 2026.108 the module in the Debian and Ubuntu (/usr/lib/x86_64-linux-gnu), SUSE or Arch folders.
 <br /><br />
 <b>Windows</b>: for a DoD CAC install ActivClient, the program uses its module C:\Program Files\HID Global\ActivClient\acpkcs211.dll when it is installed. Otherwise install the 64-bit OpenSC (C:\Program Files\OpenSC Project\OpenSC\pkcs11\opensc-pkcs11.dll), which works for CAC and PIV cards and YubiKeys. ActivClient often does not see a YubiKey, use OpenSC for it.
 <br /><br />
@@ -31,7 +31,7 @@ The GUI does this for you: the Unlock Database, Create Database and Add User dia
 <br /><br />
 On the command line fcrypt --smartcard-list lists the same, and fcrypt --smartcard-list --smartcard-match=cert.pem shows which card and cert ID hold a cert. The scripts below do it with OpenSC's pkcs11-tool.
 <br /><br />
-smartcard_list.bat (in the Windows package) and smartcard_list.sh (installed in ${HOME}/.encrypted_password_database/bin by rh_install.sh) list every reader slot, the card's label and PIN flags, and every cert and key on it with its ID, label and type. They never ask for the PIN.
+smartcard_list.bat (in the Windows package) and smartcard_list.sh (installed in ${HOME}/.encrypted_password_database/bin by linux_install.sh, or /usr/bin/epdb_smartcard_list with the RPM) list every reader slot, the card's label and PIN flags, and every cert and key on it with its ID, label and type. They never ask for the PIN.
 <br /><br />
 <pre>
 Slot 0 (0x0): Dell Smart Card Reader Keyboard
