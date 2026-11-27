@@ -10,9 +10,23 @@
 # and the ID of the encryption cert ("Certificate for Key Management",
 # usually 03) with --smartcard-cert-id.
 
-MODULE=${1:-/usr/lib64/opensc-pkcs11.so}
+# 11/27/2026: The OpenSC module is in another folder on Debian, Ubuntu,
+# SUSE and Arch than on RHEL and Fedora
+MODULE=${1:-}
+if [ -z "${MODULE}" ]; then
+    for m in /usr/lib64/opensc-pkcs11.so /usr/lib64/pkcs11/opensc-pkcs11.so \
+             /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so /usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so \
+             /usr/lib/opensc-pkcs11.so /usr/lib/pkcs11/opensc-pkcs11.so; do
+        if [ -f ${m} ]; then MODULE=${m}; break; fi
+    done
+    MODULE=${MODULE:-/usr/lib64/opensc-pkcs11.so}
+fi
 if ! command -v pkcs11-tool >/dev/null 2>&1; then
-    echo "ERROR: pkcs11-tool not found, install OpenSC: sudo dnf install opensc pcsc-lite pcsc-lite-ccid"
+    if command -v apt-get >/dev/null 2>&1; then
+        echo "ERROR: pkcs11-tool not found, install OpenSC: sudo apt-get install opensc pcscd"
+    else
+        echo "ERROR: pkcs11-tool not found, install OpenSC: sudo dnf install opensc pcsc-lite pcsc-lite-ccid"
+    fi
     exit 1
 fi
 if [ ! -f "${MODULE}" ]; then

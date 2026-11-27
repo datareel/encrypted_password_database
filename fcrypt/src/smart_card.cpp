@@ -92,6 +92,30 @@ const char *SC_get_default_modulePath()
   }
   return SC_default_modulePath;
 }
+#elif defined (__LINUX__)
+// 11/27/2026 (EPDB): The OpenSC module is in another folder on Debian,
+// Ubuntu, SUSE and Arch than on RHEL and Fedora
+static const char *SC_linux_modules[] = {
+  "/usr/lib64/opensc-pkcs11.so",
+  "/usr/lib64/pkcs11/opensc-pkcs11.so",
+  "/usr/lib/x86_64-linux-gnu/opensc-pkcs11.so",
+  "/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so",
+  "/usr/lib/opensc-pkcs11.so",
+  "/usr/lib/pkcs11/opensc-pkcs11.so",
+  0
+};
+
+const char *SC_get_default_modulePath()
+{
+  for(int i = 0; SC_linux_modules[i]; i++) {
+    FILE *fp = fopen(SC_linux_modules[i], "rb");
+    if(fp) {
+      fclose(fp);
+      return SC_linux_modules[i];
+    }
+  }
+  return SC_default_modulePath;
+}
 #else
 const char *SC_get_default_modulePath() { return SC_default_modulePath; }
 #endif

@@ -646,10 +646,12 @@ wxString EPDBFindLocalHelp()
 // Linux install: ~/.encrypted_password_database/bin/../help; Windows
 // setup and zip: the program folder's docs\help; an unpacked Linux
 // package (rhelN/../docs/help) or a source build (gui/linux/../../docs/help).
+// 11/27/2026: The RPM: /usr/bin/../share/encrypted_password_database/help
 {
   wxFileName exe(wxStandardPaths::Get().GetExecutablePath());
   wxString dir = exe.GetPath();
-  const char *rel[] = { "../help", "docs/help", "../docs/help", "../../docs/help", 0 };
+  const char *rel[] = { "../help", "docs/help", "../docs/help", "../../docs/help",
+			"../share/encrypted_password_database/help", 0 };
   for(int i = 0; rel[i]; i++) {
     wxFileName f(dir + wxFILE_SEP_PATH + wxString(rel[i]) + wxFILE_SEP_PATH + "index.html");
     f.Normalize(wxPATH_NORM_DOTS | wxPATH_NORM_ABSOLUTE);
