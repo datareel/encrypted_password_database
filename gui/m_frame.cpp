@@ -153,6 +153,8 @@ BEGIN_EVENT_TABLE(MainFrame, EPDBMDIParentFrame)
   EVT_MENU(WXAPPFW_VIEW_DETAILS, MainFrame::OnToggleDetails)
   EVT_MENU(WXAPPFW_TOOLS_CMDBUILD, MainFrame::OnCommandBuilder)
   EVT_MENU(WXAPPFW_TOOLS_GENERATE, MainFrame::OnGeneratePassword)
+  EVT_MENU(WXAPPFW_TOOLS_GENERATE_RSA, MainFrame::OnGenerateRSAKey)     // 11/26/2026
+  EVT_MENU(WXAPPFW_TOOLS_GENERATE_KEYFILE, MainFrame::OnGenerateKeyFile) // 11/26/2026
   EVT_TIMER(WXAPPFW_STATUS_TIMER, MainFrame::OnStatusTimer)
   EVT_UPDATE_UI(WXAPPFW_RECORD_COPY_USER, MainFrame::OnUpdateNeedsRecord)
   EVT_UPDATE_UI(WXAPPFW_RECORD_COPY_PASSWORD, MainFrame::OnUpdateNeedsRecord)
@@ -329,6 +331,12 @@ MainFrame::MainFrame(wxWindow *parent,
   MenuItem(tools_menu, WXAPPFW_TOOLS_CMDBUILD, "&Command Builder...",
 	   "Build epdb_auth_tool command lines for scripts and automation", "terminal");
   MenuItem(tools_menu, WXAPPFW_TOOLS_GENERATE, "&Generate Password...", "Make a random password", "generate");
+  // 11/26/2026: Keys for new databases and users, no other tools needed
+  tools_menu->AppendSeparator();
+  MenuItem(tools_menu, WXAPPFW_TOOLS_GENERATE_RSA, "Generate &RSA Key Pair...",
+	   "Make a passphrase protected RSA private key and its public key (PEM)", "rsa_key");
+  MenuItem(tools_menu, WXAPPFW_TOOLS_GENERATE_KEYFILE, "Generate &Key File...",
+	   "Make a random symmetric key file for a database that opens with a key file", "key_file");
 
   wxMenu *help_menu = new wxMenu;
   // 11/26/2026: Help Contents opens the help installed with the program
@@ -3006,6 +3014,18 @@ void MainFrame::OnCommandBuilder(wxCommandEvent& event)
 void MainFrame::OnGeneratePassword(wxCommandEvent& WXUNUSED(event))
 {
   GeneratePasswordDialog dlg(this, 0);
+  dlg.ShowModal();
+}
+
+void MainFrame::OnGenerateRSAKey(wxCommandEvent& WXUNUSED(event))
+{
+  KeyGenDialog dlg(this, 1);
+  dlg.ShowModal();
+}
+
+void MainFrame::OnGenerateKeyFile(wxCommandEvent& WXUNUSED(event))
+{
+  KeyGenDialog dlg(this, 0);
   dlg.ShowModal();
 }
 

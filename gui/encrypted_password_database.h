@@ -274,6 +274,8 @@ enum {
   WXAPPFW_VIEW_DETAILS,            // Show the record details pane
   WXAPPFW_TOOLS_CMDBUILD,          // Command builder
   WXAPPFW_TOOLS_GENERATE,          // Generate a password
+  WXAPPFW_TOOLS_GENERATE_RSA,      // 11/26/2026: Generate an RSA key pair
+  WXAPPFW_TOOLS_GENERATE_KEYFILE,  // 11/26/2026: Generate a symmetric key file
   WXAPPFW_SEARCH_CTRL,             // Toolbar search box
   WXAPPFW_SEARCH_FIELD,            // Toolbar search field
   WXAPPFW_STATUS_TIMER             // Status bar auto-lock countdown

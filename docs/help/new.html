@@ -29,7 +29,9 @@ This will create a new database using a password. When you open the database you
 <h4>Key file</h4>
 Key file can be checked when Master password is not, a database uses one or the other.
 <br /><br />
-A symmetric encryption key file is used to both encrypt and decrypt the database. When using a key file you have to be careful that no other user will have access to the key file. As best practice key files are kept in encrypted volumes or stored on a separate device. To create a key file:
+A symmetric encryption key file is used to both encrypt and decrypt the database. When using a key file you have to be careful that no other user will have access to the key file. As best practice key files are kept in encrypted volumes or stored on a separate device. Keep a backup of the key file: without it the database cannot be opened.
+<br /><br />
+The easiest way to make a key file, on Windows and Linux, is Tools &gt; Generate Key File (release 2026.108 and later). It writes 128 random bytes that only you can read, in the keys folder of your user folder unless you choose another file. On the command line: <code>epdb_auth_tool --generate-key-file=master.key</code>. On Linux you can also make one by hand:
 <br /><br />
 <pre>
 > mkdir ~/.keys
@@ -45,7 +47,7 @@ RSA keys allow you to use asymmetric encryption where your public key is used to
 <br /><br />
 When using an RSA key you must provide a user name for the key. When creating a new database this should default to the username you are logged in as.
 <br /><br />
-To create a public and private key pair:
+To create a public and private key pair use Tools &gt; Generate RSA Key Pair (release 2026.108 and later, no other tools needed, also on Windows). Choose the private key file (in the keys folder of your user folder by default), the key size (3072 bits is recommended) and a passphrase of at least 8 characters. It writes the private key, encrypted with the passphrase and readable only by you, and the public key with .pub.pem added to the name. On the command line: <code>epdb_auth_tool --generate-rsa-key=private.pem</code> (it asks for the passphrase; <code>--rsa-key-bits=4096</code> for a larger key). With OpenSSL:
 <br /><br />
 <pre>
 > mkdir ${HOME}/.keys
@@ -56,16 +58,17 @@ To create a public and private key pair:
 </pre>
 To use your RSA public key check RSA public key, enter the username, click Browse and select your public key file. Click Create to create the new database. With no master password or key file, only the RSA key and smart card users can open the database.
 <br /><br />
-If you want to use your SSH-RSA key pair to encrypt the database you must make a copy of your public SSH-RSA key in a PEM format:
+You can also use your SSH RSA key pair. Since release 2026.108 the public key can be chosen as it is: the OpenSSH id_rsa.pub file (ssh-rsa AAAA...) or a public key saved by PuTTYgen on Windows. Only RSA keys can be used, not Ed25519 or ECDSA keys. Older releases need a PEM copy of the public key:
 <br /><br />
 <pre>
 > ssh-keygen -f ~/.ssh/id_rsa.pub -m 'PKCS8' -e > ~/.ssh/id_rsa_pub.pem
 </pre>
-Your private SSH-RSA key should already be in PEM format and passphrase protected. If your private SSH-RSA key is not passphrase protected run the following command to add a passphrase:
+To open the database the private key must be in PEM format and passphrase protected. New OpenSSH keys are saved in the OpenSSH format (BEGIN OPENSSH PRIVATE KEY), which the program tells you to convert. This command converts the key to PEM in place, keeping its passphrase (ssh still uses the key afterwards), and adds a passphrase if it has none:
 <br /><br />
 <pre>
-> ssh-keygen -p -f ${HOME}/.ssh/id_rsa -e -m PEM
+> ssh-keygen -p -m PEM -f ${HOME}/.ssh/id_rsa
 </pre>
+For a PuTTY key (.ppk) on Windows, load it in PuTTYgen and use Conversions &gt; Export OpenSSH key, then open the database with the exported file.
 <h4>Smart card or token</h4>
 Check Smart card or token and choose the card's encryption certificate in the list of cards (the list reads the cards without a PIN). Enter the username, it defaults to the username you are logged in as. Also use a master password, so the database can still be opened if the card is lost or locked.
 <br /><br />

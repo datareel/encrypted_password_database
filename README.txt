@@ -63,6 +63,24 @@ NEXT RELEASE 2026.108 (NOT RELEASED YET)
   database is integrity checked first) and written with the open
   database's key. Any mix of v1 and v2 databases and passwords works.
   The other database is only read, and the merge is one undo step.
+* SSH keys and new keys without other tools (most useful on Windows).
+  Public RSA keys are also read in the OpenSSH format (id_rsa.pub,
+  "ssh-rsa AAAA...") and the SSH2 format that PuTTYgen saves, wherever a
+  public key is used: the New Database and Add User dialogs,
+  epdb_auth_tool --add-rsa-key and the --rekey input. Ed25519 and ECDSA
+  SSH keys get a clear message (RSA keys only). An OpenSSH format
+  private key (BEGIN OPENSSH PRIVATE KEY) or a PuTTY .ppk gets the
+  command or menu that converts it: ssh-keygen -p -m PEM -f id_rsa, or
+  PuTTYgen Conversions, Export OpenSSH key.
+  GUI: Tools, Generate RSA Key Pair writes a private key (PKCS#8 PEM,
+  AES-256 with the passphrase, only you can read it) and its public key
+  (name.pub.pem), 2048, 3072 (default) or 4096 bits and at least the
+  crypto policy's minimum. Tools, Generate Key File writes 128 random
+  bytes for a database that opens with a key file. Both start in the
+  keys folder of the user folder and never overwrite a file.
+    epdb_auth_tool --rsa-key-passphrase-file=kp.txt --generate-rsa-key=alice.pem
+    epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096
+    epdb_auth_tool --generate-key-file=master.key
 * Help installed with the program. Help > Help Contents (F1) opens the
   help pages of this release from the program's own folder in the web
   browser, with no network: air-gapped and classified networks, CAC

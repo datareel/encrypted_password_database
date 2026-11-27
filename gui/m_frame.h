@@ -161,6 +161,8 @@ public: // Event handlers
   void OnToggleDetails(wxCommandEvent& event);
   void OnCommandBuilder(wxCommandEvent& event);
   void OnGeneratePassword(wxCommandEvent& event);
+  void OnGenerateRSAKey(wxCommandEvent& event);  // 11/26/2026
+  void OnGenerateKeyFile(wxCommandEvent& event); // 11/26/2026
   void OnStatusTimer(wxTimerEvent& event);
   void OnUpdateNeedsRecord(wxUpdateUIEvent& event);
   void OnUpdateNeedsDatabase(wxUpdateUIEvent& event);

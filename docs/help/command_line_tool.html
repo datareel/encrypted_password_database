@@ -182,6 +182,13 @@ $ epdb_auth_tool --password-file=pw.txt --list-columns --json team.ehd
 </pre>
 The columns keep their meaning (the password columns stay masked), and <code>--get-field</code>, record input and import accept the standard field names as well as the custom ones.
 <br /><br />
+New keys with no other tools: <code>--generate-rsa-key=file</code> writes an RSA private key (PEM, encrypted with the passphrase from <code>--rsa-key-passphrase-file</code>, <code>--rsa-key-passphrase-fd</code> or the prompt, readable only by you) and file.pub.pem, 3072 bits or <code>--rsa-key-bits=2048</code> or <code>4096</code>. <code>--generate-key-file=file</code> writes a 128 byte random key file for <code>--key</code>. <code>--add-rsa-key</code> and the rekey input also take an SSH RSA public key (id_rsa.pub or a PuTTYgen public key):
+<pre>
+$ epdb_auth_tool --generate-rsa-key=$HOME/.encrypted_password_database/keys/alice.pem
+$ epdb_auth_tool --generate-key-file=$HOME/.encrypted_password_database/keys/master.key
+$ epdb_auth_tool --password-file=pw.txt --add-rsa-key=$HOME/.ssh/id_rsa.pub --add-username=alice team.ehd
+</pre>
+<br />
 </article>
 <p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/command_line_tool.php">https://datareel.com/encrypted_password_database/help/command_line_tool.php</a></span></p>
 </div></body></html>

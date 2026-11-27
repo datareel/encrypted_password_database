@@ -59,6 +59,28 @@ private:
 };
 
 // Self-destruct on or off and the number of failed opens allowed
+// 11/26/2026: Tools, Generate RSA Key Pair (rsa = 1) or Generate Key
+// File (rsa = 0): writes the files with EPDBGenerateRSAKeyPair() or
+// EPDBGenerateKeyFile(), no database needed
+class KeyGenDialog : public wxDialog
+{
+public:
+  KeyGenDialog(wxWindow *parent, int rsa);
+  ~KeyGenDialog();
+
+private:
+  void OnBrowse(wxCommandEvent &event);
+  void OnOK(wxCommandEvent &event);
+
+private:
+  int rsa;
+  wxTextCtrl *file_input;
+  wxChoice *bits;
+  PasswordEntry *pass_input;
+  PasswordEntry *confirm_input;
+  wxStaticText *message;
+};
+
 class SelfDestructDialog : public wxDialog
 {
 public:

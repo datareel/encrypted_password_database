@@ -31,6 +31,7 @@ USA
 */
 // ----------------------------------------------------------- // 
 #include "app_defs.h"
+#include "fcfile.h" // 11/26/2026: FC_min_rsa_bits()
 
 enum {
   ID_GENPW_GENERATE = 6401,
@@ -126,6 +127,160 @@ void GeneratePasswordDialog::OnUse(wxCommandEvent &WXUNUSED(event))
 {
   if(target) target->SetValue(result->GetValue());
   result->Clear();
+  EndModal(wxID_OK);
+}
+
+enum {
+  ID_KEYGEN_BROWSE = 6421
+};
+
+static wxString KeyGenDefaultFile(int rsa)
+// A file in the keys folder of the user folder that does not exist yet
+{
+  wxString dir = wxString::FromUTF8(progcfg->homeDir.c_str()) + wxFILE_SEP_PATH + "keys";
+  if(!wxFileName::DirExists(dir)) wxFileName::Mkdir(dir, 0700, wxPATH_MKDIR_FULL);
+  wxString user = wxGetUserId();
+  if(user.IsEmpty()) user = "user";
+  wxString base = rsa ? (user + "_rsa") : wxString("master");
+  wxString ext = rsa ? ".pem" : ".key";
+  wxString f = dir + wxFILE_SEP_PATH + base + ext;
+  for(int i = 2; wxFileName::FileExists(f) || (rsa && wxFileName::FileExists(f + ".pub.pem")); i++) {
+    f = dir + wxFILE_SEP_PATH + base + wxString::Format("_%d", i) + ext;
+  }
+  return f;
+}
+
+KeyGenDialog::KeyGenDialog(wxWindow *parent, int r)
+  : wxDialog(parent, wxID_ANY, r ? "Generate RSA Key Pair" : "Generate Key File", wxDefaultPosition,
+	     wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+{
+  rsa = r;
+  bits = 0;
+  pass_input = confirm_input = 0;
+  SetIcons(EPDBAppIcons());
+  const int pad = FromDIP(10);
+  wxBoxSizer *top = new wxBoxSizer(wxVERTICAL);
+  wxFlexGridSizer *g = new wxFlexGridSizer(2, FromDIP(6), FromDIP(8));
+  g->AddGrowableCol(1, 1);
+  g->Add(new wxStaticText(this, wxID_ANY, rsa ? "Private key file" : "Key file"), 0, wxALIGN_CENTER_VERTICAL);
+  wxBoxSizer *fs = new wxBoxSizer(wxHORIZONTAL);
+  file_input = new wxTextCtrl(this, wxID_ANY, KeyGenDefaultFile(rsa));
+  file_input->SetMinSize(wxSize(FromDIP(380), -1));
+  fs->Add(file_input, 1, wxALIGN_CENTER_VERTICAL);
+  fs->Add(new wxButton(this, ID_KEYGEN_BROWSE, "Browse..."), 0, wxLEFT, FromDIP(6));
+  g->Add(fs, 1, wxEXPAND);
+  if(rsa) {
+    g->Add(new wxStaticText(this, wxID_ANY, "Key size"), 0, wxALIGN_CENTER_VERTICAL);
+    wxArrayString sizes;
+    unsigned min_bits = FC_min_rsa_bits();
+    if(min_bits <= 2048) sizes.Add("2048 bits");
+    sizes.Add("3072 bits (recommended)");
+    sizes.Add("4096 bits");
+    bits = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, sizes);
+    bits->SetSelection(min_bits <= 2048 ? 1 : 0);
+    g->Add(bits, 0);
+    g->Add(new wxStaticText(this, wxID_ANY, "Passphrase"), 0, wxALIGN_CENTER_VERTICAL);
+    pass_input = new PasswordEntry(this, wxID_ANY);
+    g->Add(pass_input, 1, wxEXPAND);
+    g->Add(new wxStaticText(this, wxID_ANY, "Confirm"), 0, wxALIGN_CENTER_VERTICAL);
+    confirm_input = new PasswordEntry(this, wxID_ANY);
+    g->Add(confirm_input, 1, wxEXPAND);
+  }
+  top->Add(g, 0, wxEXPAND | wxALL, pad);
+  wxString note = rsa ?
+    wxString("Writes the private key (PEM, encrypted with the passphrase, only you can read it) and the public "
+	     "key, the same name with .pub.pem added. Give the public key to the database owner, who adds you "
+	     "with Users, Add User. Keep the private key and the passphrase to yourself.") :
+    wxString("Writes 128 random bytes that only you can read, for a database that opens with a key file "
+	     "(New Database, Key file). Keep it on an encrypted volume or a separate device, and keep a backup: "
+	     "without the key file the database cannot be opened.");
+  top->Add(EPDBNote(this, note, 460), 0, wxLEFT | wxRIGHT, pad);
+  message = new wxStaticText(this, wxID_ANY, "");
+  message->SetForegroundColour(wxColour(192, 0, 0));
+  top->Add(message, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
+  wxBoxSizer *b = new wxBoxSizer(wxHORIZONTAL);
+  b->AddStretchSpacer();
+  wxButton *ok = new wxButton(this, wxID_OK, "Generate");
+  ok->SetDefault();
+  b->Add(ok, 0);
+  b->Add(new wxButton(this, wxID_CANCEL, "Cancel"), 0, wxLEFT, FromDIP(6));
+  top->Add(b, 0, wxEXPAND | wxALL, pad);
+  SetEscapeId(wxID_CANCEL);
+  SetSizerAndFit(top);
+  SetMinSize(GetSize());
+  Bind(wxEVT_BUTTON, &KeyGenDialog::OnBrowse, this, ID_KEYGEN_BROWSE);
+  Bind(wxEVT_BUTTON, &KeyGenDialog::OnOK, this, wxID_OK);
+  CentreOnParent();
+}
+
+KeyGenDialog::~KeyGenDialog()
+{
+  if(pass_input) pass_input->Clear();
+  if(confirm_input) confirm_input->Clear();
+}
+
+void KeyGenDialog::OnBrowse(wxCommandEvent &WXUNUSED(event))
+{
+  wxFileName fn(EPDBExpandPath(file_input->GetValue()));
+  wxFileDialog dialog(this, rsa ? "Save the private key as" : "Save the key file as", fn.GetPath(), fn.GetFullName(),
+		      rsa ? "PEM files (*.pem)|*.pem|All files|*" : "Key files (*.key)|*.key|All files|*",
+		      wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+  if(dialog.ShowModal() == wxID_OK) file_input->SetValue(dialog.GetPath());
+}
+
+void KeyGenDialog::OnOK(wxCommandEvent &WXUNUSED(event))
+// Never overwrites a file: the generate functions refuse existing files
+{
+  message->SetLabel("");
+  wxString f = EPDBExpandPath(file_input->GetValue());
+  f.Trim().Trim(false);
+  if(f.IsEmpty()) {
+    message->SetLabel("Choose the file to write");
+    return;
+  }
+  gxString fname((const char *)f.utf8_str());
+  gxString err, pub_file;
+  int ok = 0;
+  wxBusyCursor busy;
+  if(rsa) {
+    wxString p = pass_input->GetValue();
+    wxString c = confirm_input->GetValue();
+    if(p.length() < AES_MIN_SECRET_LEN) {
+      message->SetLabel(wxString::Format("The passphrase must be at least %d characters long", (int)AES_MIN_SECRET_LEN));
+      return;
+    }
+    if(p != c) {
+      message->SetLabel("The passphrases do not match");
+      return;
+    }
+    wxString sel = bits->GetStringSelection();
+    unsigned nbits = sel.StartsWith("4096") ? 4096 : (sel.StartsWith("2048") ? 2048 : 3072);
+    MemoryBuffer pass;
+    wxScopedCharBuffer u = p.utf8_str();
+    pass.Cat(u.data(), (unsigned)u.length());
+    ok = EPDBGenerateRSAKeyPair(fname.c_str(), nbits, pass, pub_file, err);
+    pass.Clear(1);
+    memset((void *)u.data(), 0, u.length());
+  }
+  else {
+    ok = EPDBGenerateKeyFile(fname.c_str(), 0, err);
+  }
+  if(!ok) {
+    ProgramError->Message(err.c_str());
+    return;
+  }
+  gxString mbuf;
+  if(rsa) {
+    mbuf << clear << "Wrote the private key:\n" << fname << "\n\nand the public key:\n" << pub_file
+	 << "\n\nGive the public key to the database owner. Keep the private key and its passphrase to yourself.";
+  }
+  else {
+    mbuf << clear << "Wrote the key file:\n" << fname
+	 << "\n\nKeep a backup of it in a safe place: without the key file the database cannot be opened.";
+  }
+  if(frame && frame->statusWin) *(frame->statusWin) << (rsa ? "Generated RSA key pair " : "Generated key file ")
+						      << fname.c_str() << "\n";
+  wxMessageBox(wxString::FromUTF8(mbuf.c_str()), GetTitle(), wxOK | wxCENTRE | wxICON_INFORMATION, this);
   EndModal(wxID_OK);
 }
 
