@@ -68,15 +68,27 @@ static int MergeReadSource(CryptDBDocument *child_frame, gxString &datafile, gxL
   }
   gxDatabaseParms def_parms;
   gxString indexfile = ReplaceFileExtension(datafile, def_parms.index_file_extension.c_str());
+  // 11/26/2026: Open it as a database is opened (OpenDatabase()), with its
+  // index file, read only. The records are read in index order; without
+  // the index the read crashed.
   POD newdb;
-  INFOHOGKEY key;
-  gxDatabaseError err = newdb.Open(datafile.c_str(), indexfile.c_str(), key,
-				   InfoHogNodeOrder, gxDBASE_READONLY, 0);
+  InfoHogKey<DBString> key;
+  FAU_t static_data_size = (FAU_t)(DB_CONFIG_STATIC_AREA_SIZE + DB_AUTH_STATIC_AREA_SIZE);
+  gxDatabaseError err = gxDBASE_NO_ERROR;
+  if(!futils_exists(indexfile.c_str())) err = gxDBASE_FILE_OPEN_ERROR;
+  else err = newdb.Open(datafile.c_str(), indexfile.c_str(), key,
+			InfoHogNodeOrder, gxDBASE_READONLY,
+			InfoHogUseIndexFile, static_data_size, InfoHogNumTrees,
+			child_frame->DBParms()->database_revision,
+			child_frame->DBParms()->database_revision);
   gxString rerr;
   int rv = EPDB_REC_ERROR;
   if(err != gxDBASE_NO_ERROR) {
-    rerr << clear << "Error opening the database to merge from";
-    EchoDBError(&newdb, frame->statusWin);
+    rerr << clear << "Error opening the database to merge from: " << gxDatabaseExceptionMessage(err);
+  }
+  else if(newdb.RebuildIndex()) {
+    rerr << clear << "The index file of the database to merge from needs to be rebuilt. "
+	 << "Open that database once (File, Open), then merge again";
   }
   else if(EPDBIsKeyset(src_key) && EPDBVerify(&newdb, src_key, rerr) != 0) {
     rerr.InsertAt(0, "The integrity check failed, nothing was merged: ");
