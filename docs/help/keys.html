@@ -67,6 +67,21 @@ On the command line:
 &gt; epdb_auth_tool --generate-key-file=${HOME}/.encrypted_password_database/keys/master.key
 </pre>
 
+<h4>Why a key file has no password or passphrase</h4>
+A symmetric key file has no password or passphrase, by design. The reasons:
+<ul>
+<li><b>The key file is the password.</b> The program reads the whole file and uses its bytes exactly where a typed master password would go: PBKDF2-HMAC-SHA256 (600,000 iterations, a random salt per database) turns them into the key that unlocks the database master key. There is no second layer to put a passphrase on. A key file locked by a passphrase would be a password that unlocks a password: for that, use a master password, which the program already offers.</li>
+<li><b>It cannot be guessed.</b> Generate Key File writes 128 bytes (1,024 bits) from the cryptographic random number generator. A typed password is short and chosen by a person, so it needs PBKDF2 to slow down guessing; 1,024 random bits cannot be guessed at any speed. The only way to get the key is to get the file.</li>
+<li><b>It is made for automation.</b> Key files are for scripts, services and scheduled jobs (<code>epdb_auth_tool --key=master.key</code>, also fcrypt and fdecrypt with <code>--key</code>), where no person is there to type a passphrase. A passphrase for such a job would have to be stored in another file next to it, which adds nothing.</li>
+<li><b>It is something you have.</b> A key file protects like a physical key: whoever holds a copy can open the database. That is why it is kept readable only by you, on an encrypted volume or a separate device, and never next to the database files.</li>
+</ul>
+Where you want both something you have and something only you know, use one of the methods that combine them:
+<ul>
+<li>an <b>RSA key pair</b>: the private key file and its passphrase (Tools &gt; Generate RSA Key Pair, above);</li>
+<li>a <b>smart card</b>: the card and its PIN, see <a href="smart_card.html">Using Smart Cards</a>.</li>
+</ul>
+A database can have a master password or a key file, and any number of RSA key and smart card users, so a key file for a service account and RSA keys or smart cards for people can open the same database.
+
 <h4>The same keys with fcrypt</h4>
 The keys made here also work with fcrypt, fdecrypt and fmigrate, the file encryption programs installed with the Encrypted Password Database, see <a href="command_line_tool.html">the command line tool</a>.
 <br /><br />

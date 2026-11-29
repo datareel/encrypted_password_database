@@ -31,7 +31,7 @@ Key file can be checked when Master password is not, a database uses one or the 
 <br /><br />
 A symmetric encryption key file is used to both encrypt and decrypt the database. When using a key file you have to be careful that no other user will have access to the key file. As best practice key files are kept in encrypted volumes or stored on a separate device. Keep a backup of the key file: without it the database cannot be opened.
 <br /><br />
-The preferred way to make a key file, on Windows and Linux, is Tools &gt; Generate Key File (release 2026.108 and later, see <a href="keys.html">Generating Keys</a>). A key file is not passphrase protected: anyone with a copy can open the database. It writes 128 random bytes that only you can read, in the keys folder of your user folder unless you choose another file. On the command line: <code>epdb_auth_tool --generate-key-file=master.key</code>. On Linux you can also make one by hand:
+The preferred way to make a key file, on Windows and Linux, is Tools &gt; Generate Key File (release 2026.108 and later, see <a href="keys.html">Generating Keys</a>). A key file has no password or passphrase (the file itself is the secret, see <a href="keys.html">why</a>): anyone with a copy can open the database. It writes 128 random bytes that only you can read, in the keys folder of your user folder unless you choose another file. On the command line: <code>epdb_auth_tool --generate-key-file=master.key</code>. On Linux you can also make one by hand:
 <br /><br />
 <pre>
 > mkdir ~/.keys

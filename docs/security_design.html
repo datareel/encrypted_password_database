@@ -189,6 +189,10 @@ v2 with a backup copy kept.</li>
 files can guess offline at the speed PBKDF2 allows. Use long random passwords, or RSA keys and smart cards.</li>
 <li>Self-destruct only counts guesses made through EPDB. It does not stop an offline attack on a copy, and
 the counter cannot be protected against someone who edits the file.</li>
+<li>A key file has no passphrase: its contents take the place of a typed password, so anyone with a copy of
+the key file and the database opens the database. It is protected only by where it is kept (owner-only file,
+encrypted volume or a separate device). Where a file and something only the user knows are both wanted,
+use an RSA key with its passphrase or a smart card with its PIN.</li>
 <li>Removing whole entries from the end of the access log cannot be detected.</li>
 <li>While a database is open, its keys are in the program's memory.</li>
 <li>Backups are encrypted the same way as the database, and they keep working with the credentials that

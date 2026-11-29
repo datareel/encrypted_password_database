@@ -80,9 +80,13 @@ RELEASE 2026.108: SSH KEYS, KEY GENERATION, FCRYPT, ANY LINUX
   (name.pub.pem), 2048, 3072 (default) or 4096 bits and at least the
   crypto policy's minimum; the passphrase is required. Tools, Generate
   Key File writes 128 random bytes for a database that opens with a key
-  file. A key file is not passphrase protected: anyone with a copy opens
+  file. A key file has no password or passphrase, by design: its bytes
+  are used where a typed master password would go (PBKDF2), 1,024
+  random bits cannot be guessed, and key files are for scripts and
+  services where nobody types a passphrase. Anyone with a copy opens
   the database, so keep it owner-only on an encrypted volume or a
-  separate device, with a backup. These are the preferred ways to make
+  separate device, with a backup. For a file plus something only you
+  know, use an RSA key (passphrase) or a smart card (PIN). These are the preferred ways to make
   RSA keys and key files; SSH RSA keys also work when their private key
   has a passphrase. Help page: Generating Keys (keys.php). Both start in the
   keys folder of the user folder and never overwrite a file.
