@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protecting Keys (Windows, Linux and Cloud Servers) - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Protecting Keys (Windows, Linux and Cloud Servers)</h1>
+<article class="dr2-doc">
+A database is only as safe as the secrets that open it: the master password, the key file, and each user's RSA private key and passphrase. This page gives the suggested ways to keep them on Windows and Linux desktops, and on servers in the cloud, where a key management service (KMS) or secret store holds them instead of a file on disk. See <a href="keys.html">Generating Keys</a> for making the keys.
+<br /><br />
+<b>The rules everywhere:</b>
+<ul>
+<li>One owner per key: a key file or private key is readable only by the user or service account that uses it. The program refuses a key file or private key other users can read on Linux.</li>
+<li>Never next to the database: keep key files and private keys apart from the .ehd and .ehx files, and out of shared folders, backups of the database folder, source code, container images, virtual machine images and cloud user-data.</li>
+<li>Never on the command line or in environment variables: give passwords and passphrases with --password-file, --password-fd, --rsa-key-passphrase-file or -fd, or the prompts.</li>
+<li>Keep a backup of every key file and private key, encrypted (for example with fcrypt and a password, or on an encrypted USB key), in a safe place away from the computer. A lost key file cannot be made again.</li>
+<li>Prefer an RSA key pair (file + passphrase) or a smart card (card + PIN) for people: a key file has no passphrase (see <a href="keys.html">why</a>), so it is best for services, where the protections below take the place of the passphrase.</li>
+</ul>
+
+<h4>Linux</h4>
+<ul>
+<li><b>Folder and files:</b> the program keeps ${HOME}/.encrypted_password_database at mode 700 and makes its keys mode 600. Check with <code>ls -l ~/.encrypted_password_database/keys</code>; fix with <code>chmod 700 ~/.encrypted_password_database/keys; chmod 600 ~/.encrypted_password_database/keys/*</code>.</li>
+<li><b>Encrypted disk:</b> install the system with disk encryption (LUKS), or keep the keys on a LUKS encrypted USB key that you plug in and open only when you need it:
+<pre>
+&gt; sudo cryptsetup luksFormat /dev/sdX1       (once; erases the USB key)
+&gt; sudo cryptsetup open /dev/sdX1 epdbkeys
+&gt; sudo mount /dev/mapper/epdbkeys /mnt/epdbkeys
+&gt; epdb_auth_tool --key=/mnt/epdbkeys/master.key --list-columns team.ehd
+&gt; sudo umount /mnt/epdbkeys; sudo cryptsetup close epdbkeys
+</pre></li>
+<li><b>Services:</b> run the script or service as its own user (for example epdbsvc), with the key file owned by that user and mode 600, and nobody else in its group. With systemd (RHEL 9 and 10, current Debian and Ubuntu) a service can get the key as a credential instead of reading it from a file of its own: <code>systemd-creds encrypt</code> encrypts it for that host (bound to the TPM when there is one), and <code>LoadCredentialEncrypted=</code> gives it to the service in a private folder in memory (%d in the unit file, $CREDENTIALS_DIRECTORY in the service) for as long as it runs:
+<pre>
+&gt; sudo systemd-creds encrypt --name=epdb-key master.key /etc/credstore.encrypted/epdb-key
+# in the unit file:
+LoadCredentialEncrypted=epdb-key:/etc/credstore.encrypted/epdb-key
+ExecStart=/usr/bin/epdb_auth_tool --key=%d/epdb-key --non-interactive --get-field="App:password" /srv/epdb/app.ehd
+</pre></li>
+</ul>
+
+<h4>Windows</h4>
+<ul>
+<li><b>Folder and files:</b> keys are kept in %USERPROFILE%\.encrypted_password_database\keys, which only you and the administrators can read. To make the keys folder readable only by you:
+<pre>
+&gt; icacls "%USERPROFILE%\.encrypted_password_database\keys" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F"
+</pre></li>
+<li><b>Encrypted disk:</b> turn on BitLocker for the system disk, and use BitLocker To Go for a USB key that holds key files. Optionally encrypt the keys folder with EFS as well (<code>cipher /e "%USERPROFILE%\.encrypted_password_database\keys"</code>), which ties the files to your Windows sign-in.</li>
+<li><b>Services and scheduled tasks:</b> run them as a dedicated account (a group managed service account in a domain), give only that account read access to the key file with icacls, and keep the key file off shared drives.</li>
+</ul>
+
+<h4>Cloud servers: a KMS or secret store instead of a file</h4>
+On a cloud server, keep the database's master password (or a key file) in the cloud provider's secret store, which encrypts it with a KMS key, and let the server read it with its own identity (an instance role or managed identity): no secret is written to the server's disk, image or user-data, every read is logged, and access is taken away by changing the role. The password goes straight into epdb_auth_tool with --password-fd=0 (standard input), on Linux and Windows.
+<br /><br />
+<b>AWS</b> (Secrets Manager, encrypted with an AWS KMS key; the EC2 instance role may read only this secret):
+<pre>
+&gt; aws secretsmanager get-secret-value --secret-id epdb/app --query SecretString --output text | \
+    epdb_auth_tool --password-fd=0 --non-interactive --get-field="App:password" app.ehd
+</pre>
+<b>Microsoft Azure</b> (Key Vault; the virtual machine's managed identity has the Key Vault Secrets User role on this vault):
+<pre>
+&gt; az login --identity
+&gt; az keyvault secret show --vault-name epdb-vault --name epdb-app --query value -o tsv | \
+    epdb_auth_tool --password-fd=0 --non-interactive --get-field="App:password" app.ehd
+</pre>
+<b>Google Cloud</b> (Secret Manager; the instance's service account has the Secret Manager Secret Accessor role on this secret):
+<pre>
+&gt; gcloud secrets versions access latest --secret=epdb-app | \
+    epdb_auth_tool --password-fd=0 --non-interactive --get-field="App:password" app.ehd
+</pre>
+<b>HashiCorp Vault</b> (on premises or in any cloud):
+<pre>
+&gt; vault kv get -field=password secret/epdb/app | \
+    epdb_auth_tool --password-fd=0 --non-interactive --get-field="App:password" app.ehd
+</pre>
+On Windows the same commands work in PowerShell or cmd.exe with epdb_auth_tool.exe.
+<br /><br />
+<b>A key file from a KMS (envelope encryption):</b> to use a key file on a server, keep only a KMS encrypted copy of it on disk and decrypt it when needed into memory-backed, owner-only storage, then remove it. With AWS KMS on Linux:
+<pre>
+&gt; aws kms encrypt --key-id alias/epdb --plaintext fileb://master.key --query CiphertextBlob --output text | base64 -d &gt; master.key.kms
+# when it is needed:
+&gt; umask 077; K=$(mktemp /dev/shm/epdb.XXXXXX)
+&gt; aws kms decrypt --ciphertext-blob fileb://master.key.kms --query Plaintext --output text | base64 -d &gt; $K
+&gt; epdb_auth_tool --key=$K --non-interactive --get-field="App:password" app.ehd; rm -f $K
+</pre>
+Azure Key Vault keys (az keyvault key decrypt) and Google Cloud KMS (gcloud kms decrypt) work the same way.
+<br /><br />
+<b>RSA key users on servers:</b> the private key file can stay on the server (mode 600, owned by the service account) and its passphrase in the secret store, given with --rsa-key-passphrase-fd=0, so neither one alone opens the database.
+<br /><br />
+<b>In the cloud also:</b>
+<ul>
+<li>Give each server's identity read access to only its own secrets (least privilege), and nothing that can change or delete them.</li>
+<li>Turn on the provider's audit log for the secret store and the KMS key (AWS CloudTrail, Azure Monitor, Google Cloud Audit Logs) and review reads you do not expect.</li>
+<li>Rotate: after a change of staff or a suspected leak, change the database password (<code>--change-password</code>) or make a new master key (<code>--rekey</code>), then store the new secret.</li>
+<li>Never print the secret or write it to a log: --get-field writes only the value asked for, and scripts must not echo it.</li>
+</ul>
+<br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/protect_keys.php">https://datareel.com/encrypted_password_database/help/protect_keys.php</a></span></p>
+</div></body></html>

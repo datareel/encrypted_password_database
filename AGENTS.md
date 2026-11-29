@@ -326,6 +326,13 @@ Help page: `command_line_tool.php`; README section "the command line tool".
   (exit 4 means another program is writing).
 - The GUI's Command Builder writes these commands for bash, PowerShell and
   cmd.exe without the secret on the command line.
+- **Where the secret lives** (help page `protect_keys.php`, 2026.108 and
+  later): a key file owned by the service account (mode 600, or an icacls
+  ACL on Windows), a systemd encrypted credential (`LoadCredentialEncrypted=`,
+  RHEL 9 and 10), or on cloud servers the provider's secret store read with
+  the server's own identity and piped in with `--password-fd=0` (AWS Secrets
+  Manager, Azure Key Vault, Google Secret Manager, HashiCorp Vault). Never in
+  images, user-data, environment variables or logs.
 
 ## 7. Forks and contributions
 

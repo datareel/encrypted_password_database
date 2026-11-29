@@ -88,7 +88,10 @@ RELEASE 2026.108: SSH KEYS, KEY GENERATION, FCRYPT, ANY LINUX
   separate device, with a backup. For a file plus something only you
   know, use an RSA key (passphrase) or a smart card (PIN). These are the preferred ways to make
   RSA keys and key files; SSH RSA keys also work when their private key
-  has a passphrase. Help page: Generating Keys (keys.php). Both start in the
+  has a passphrase. Help pages: Generating Keys (keys.php) and
+  Protecting Keys (protect_keys.php: Windows, Linux, systemd
+  credentials, and cloud secret stores and KMS: AWS, Azure, Google
+  Cloud, HashiCorp Vault). Both start in the
   keys folder of the user folder and never overwrite a file.
     epdb_auth_tool --rsa-key-passphrase-file=kp.txt --generate-rsa-key=alice.pem
     epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096
