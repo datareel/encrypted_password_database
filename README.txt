@@ -78,8 +78,13 @@ RELEASE 2026.108: SSH KEYS, KEY GENERATION, FCRYPT, ANY LINUX
   GUI: Tools, Generate RSA Key Pair writes a private key (PKCS#8 PEM,
   AES-256 with the passphrase, only you can read it) and its public key
   (name.pub.pem), 2048, 3072 (default) or 4096 bits and at least the
-  crypto policy's minimum. Tools, Generate Key File writes 128 random
-  bytes for a database that opens with a key file. Both start in the
+  crypto policy's minimum; the passphrase is required. Tools, Generate
+  Key File writes 128 random bytes for a database that opens with a key
+  file. A key file is not passphrase protected: anyone with a copy opens
+  the database, so keep it owner-only on an encrypted volume or a
+  separate device, with a backup. These are the preferred ways to make
+  RSA keys and key files; SSH RSA keys also work when their private key
+  has a passphrase. Help page: Generating Keys (keys.php). Both start in the
   keys folder of the user folder and never overwrite a file.
     epdb_auth_tool --rsa-key-passphrase-file=kp.txt --generate-rsa-key=alice.pem
     epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096

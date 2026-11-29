@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generating Keys (RSA Key Pairs and Key Files) - Encrypted Password Database 2026.108 Help</title>
+<link rel="stylesheet" href="help.css">
+<script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
+</head><body><div class="help-wrap">
+<p class="help-top">Encrypted Password Database 2026.108 help, installed with the program</p>
+<h1 class="help-title">Generating Keys (RSA Key Pairs and Key Files)</h1>
+<article class="dr2-doc">
+Since release 2026.108 the program makes the keys it uses, on Windows and Linux, with no OpenSSL, ssh-keygen or other tools. Both are on the Tools menu:
+<ul>
+<li><b>Tools &gt; Generate RSA Key Pair</b>: a private and public RSA key in PEM format, the preferred way to make a key for an RSA key user.</li>
+<li><b>Tools &gt; Generate Key File</b>: a symmetric key file (master key), the preferred way to make a key file for a database that opens with a key file.</li>
+</ul>
+Neither needs an open database. Both start in the keys folder of your user folder (${HOME}/.encrypted_password_database/keys, on Windows %USERPROFILE%\.encrypted_password_database\keys), write files that only you can read, and never overwrite a file that exists.
+<br /><br />
+
+<h4>RSA key pair (preferred for RSA key users)</h4>
+Each user makes their own key pair on their own computer:
+<ol>
+<li>Select <b>Tools &gt; Generate RSA Key Pair</b>.</li>
+<li><b>Private key file</b>: keep the name offered (your user name with _rsa.pem) or click Browse to choose another file.</li>
+<li><b>Key size</b>: 3072 bits is recommended. 4096 bits is stronger and slower; 2048 bits is offered only where the system's crypto policy allows it.</li>
+<li><b>Passphrase</b> and <b>Confirm</b>: type a passphrase of at least 8 characters. The passphrase is required: the program never writes an RSA private key without one.</li>
+<li>Click <b>Generate</b>.</li>
+</ol>
+Two files are written:
+<ul>
+<li><b>name.pem</b>, the private key: PEM (PKCS#8) encrypted with AES-256 under your passphrase, readable only by you. Keep it, and its passphrase, to yourself, and keep a backup copy in a safe place.</li>
+<li><b>name.pem.pub.pem</b>, the public key: not secret. Give it to the database owner, who adds you with Users &gt; Add User (see <a href="users.html">Multi User Access</a>), or use it yourself when you make a database with New Database &gt; RSA public key (see <a href="new.html">Creating a new database</a>).</li>
+</ul>
+To open the database, choose Private key in the Unlock dialog, your user name, the name.pem file and its passphrase.
+<br /><br />
+On the command line:
+<pre>
+&gt; epdb_auth_tool --generate-rsa-key=${HOME}/.encrypted_password_database/keys/alice.pem
+&gt; epdb_auth_tool --generate-rsa-key=alice.pem --rsa-key-bits=4096
+</pre>
+It asks for the passphrase twice; scripts give it with --rsa-key-passphrase-file or --rsa-key-passphrase-fd.
+<br /><br />
+
+<h4>SSH RSA keys</h4>
+An RSA key you already use with SSH also works, as long as its private key is passphrase protected: the OpenSSH public key (id_rsa.pub, ssh-rsa AAAA...) or a public key saved by PuTTYgen is used as it is, and the OpenSSH private key (id_rsa) opens the database as it is, with its passphrase. The key files are never changed. Only RSA keys can be used, not Ed25519 or ECDSA keys. If your SSH private key has no passphrase, add one first:
+<pre>
+&gt; ssh-keygen -p -f ${HOME}/.ssh/id_rsa
+</pre>
+For a PuTTY key (.ppk) on Windows, load it in PuTTYgen and use Conversions &gt; Export OpenSSH key, with a passphrase, then use the exported file. A PEM key pair made with Tools &gt; Generate RSA Key Pair is still the preferred method: it is always passphrase protected and kept apart from the keys you use to log in to servers.
+<br /><br />
+
+<h4>Key file, the symmetric master key (preferred for key file databases)</h4>
+<ol>
+<li>Select <b>Tools &gt; Generate Key File</b>.</li>
+<li><b>Key file</b>: keep the name offered (master.key) or click Browse to choose another file.</li>
+<li>Click <b>Generate</b>. The program writes 128 random bytes, readable only by you.</li>
+</ol>
+Then make the database with New Database &gt; Key file and this file, and open it with Key file in the Unlock dialog.
+<br /><br />
+<b>A key file is not passphrase protected.</b> The key file itself is the secret: anyone who has a copy of it can open the database, with no password, passphrase or PIN. Protect it like the database itself:
+<ul>
+<li>Keep it readable only by you (the program refuses a key file other users can read on Linux).</li>
+<li>Keep it on an encrypted volume or a separate device, such as a USB key you keep with you, and not next to the database files or in a shared folder.</li>
+<li>Keep a backup copy in a safe place: without the key file the database cannot be opened, and it cannot be made again.</li>
+<li>Never send it by e-mail or chat. Where a key that is protected by a passphrase is wanted, use a master password or an RSA key pair instead.</li>
+</ul>
+On the command line:
+<pre>
+&gt; epdb_auth_tool --generate-key-file=${HOME}/.encrypted_password_database/keys/master.key
+</pre>
+
+<h4>The same keys with fcrypt</h4>
+The keys made here also work with fcrypt, fdecrypt and fmigrate, the file encryption programs installed with the Encrypted Password Database, see <a href="command_line_tool.html">the command line tool</a>.
+<br /><br />
+</article>
+<p class="help-nav"><a href="index.html">Help contents</a><span class="help-online">Latest version of this page: <a href="https://datareel.com/encrypted_password_database/help/keys.php">https://datareel.com/encrypted_password_database/help/keys.php</a></span></p>
+</div></body></html>

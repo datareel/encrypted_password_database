@@ -31,7 +31,7 @@ Key file can be checked when Master password is not, a database uses one or the 
 <br /><br />
 A symmetric encryption key file is used to both encrypt and decrypt the database. When using a key file you have to be careful that no other user will have access to the key file. As best practice key files are kept in encrypted volumes or stored on a separate device. Keep a backup of the key file: without it the database cannot be opened.
 <br /><br />
-The easiest way to make a key file, on Windows and Linux, is Tools &gt; Generate Key File (release 2026.108 and later). It writes 128 random bytes that only you can read, in the keys folder of your user folder unless you choose another file. On the command line: <code>epdb_auth_tool --generate-key-file=master.key</code>. On Linux you can also make one by hand:
+The preferred way to make a key file, on Windows and Linux, is Tools &gt; Generate Key File (release 2026.108 and later, see <a href="keys.html">Generating Keys</a>). A key file is not passphrase protected: anyone with a copy can open the database. It writes 128 random bytes that only you can read, in the keys folder of your user folder unless you choose another file. On the command line: <code>epdb_auth_tool --generate-key-file=master.key</code>. On Linux you can also make one by hand:
 <br /><br />
 <pre>
 > mkdir ~/.keys
@@ -47,7 +47,7 @@ RSA keys allow you to use asymmetric encryption where your public key is used to
 <br /><br />
 When using an RSA key you must provide a user name for the key. When creating a new database this should default to the username you are logged in as.
 <br /><br />
-To create a public and private key pair use Tools &gt; Generate RSA Key Pair (release 2026.108 and later, no other tools needed, also on Windows). Choose the private key file (in the keys folder of your user folder by default), the key size (3072 bits is recommended) and a passphrase of at least 8 characters. It writes the private key, encrypted with the passphrase and readable only by you, and the public key with .pub.pem added to the name. On the command line: <code>epdb_auth_tool --generate-rsa-key=private.pem</code> (it asks for the passphrase; <code>--rsa-key-bits=4096</code> for a larger key). With OpenSSL:
+To create a public and private key pair use Tools &gt; Generate RSA Key Pair, the preferred method (release 2026.108 and later, no other tools needed, also on Windows, see <a href="keys.html">Generating Keys</a>). Choose the private key file (in the keys folder of your user folder by default), the key size (3072 bits is recommended) and a passphrase of at least 8 characters. It writes the private key, encrypted with the passphrase and readable only by you, and the public key with .pub.pem added to the name. On the command line: <code>epdb_auth_tool --generate-rsa-key=private.pem</code> (it asks for the passphrase; <code>--rsa-key-bits=4096</code> for a larger key). With OpenSSL:
 <br /><br />
 <pre>
 > mkdir ${HOME}/.keys
