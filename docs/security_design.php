@@ -25,7 +25,7 @@
 </style>
 <article class="dr2-doc">
 
-<p><b>Release:</b> 2026.108 (database format v2). <b>Audience:</b> security reviewers, administrators and
+<p><b>Release:</b> 2026.109 (database format v2). <b>Audience:</b> security reviewers, administrators and
 anyone deciding whether to trust EPDB with their passwords. The source code is published, so everything on
 this page can be checked against it; the design does not depend on keeping it secret.</p>
 
@@ -207,7 +207,7 @@ provider.</p>
 
 <h2 id="quantum">9. Quantum computing</h2>
 <p>A large quantum computer, if one is built, would change which parts of today&apos;s cryptography stay
-safe. Where EPDB stands in release 2026.108:</p>
+safe. Where EPDB stands in release 2026.109:</p>
 <ul>
 <li><b>Quantum-resistant:</b> AES-256 field encryption (the best known quantum attack roughly halves its
 strength, which leaves about 128 bits), HMAC-SHA256, PBKDF2 and the key derivation. A database opened only

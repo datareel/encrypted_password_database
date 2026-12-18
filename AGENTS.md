@@ -4,7 +4,7 @@ This file is for AI-assisted work on the Encrypted Password Database
 (EPDB): it tells an AI agent (Gemini CLI, Claude Code, GitHub Copilot,
 Codex and others) how to assist a site's own administrators and
 developers to install EPDB, build it from source, upgrade older releases
-to the current release, 2026.108, maintain a fork, and troubleshoot. The
+to the current release, 2026.109, maintain a fork, and troubleshoot. The
 agent assists; it does not replace the administrators or DataReel
 support, and it never acts autonomously (section 0). The people review
 and approve every step, and problems the agent cannot solve go to
@@ -251,13 +251,20 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 5. Create the first database in the GUI (File, New Database). The person
    types the password; the agent never sees it (rule 1).
 
-## 5. AI-assisted upgrade to 2026.108
+## 5. AI-assisted upgrade to 2026.109
 
 ### 5.1 What changes, and what does not
 
+- **FIPS mode (2026.109):** opt-in. Only `--fips`, `EPDB_FIPS=1` or
+  `FCRYPT_FIPS=1` turn it on; a host in FIPS mode does not (except the
+  RHEL 8 `encrypted-password-database-fips` build). A site that relied on
+  the host turning it on sets `EPDB_FIPS=1` for the accounts that must
+  run in FIPS mode, with the person's OK, and checks
+  `epdb_auth_tool --version`. The Windows setup installs and self-tests
+  the FIPS provider.
 - **Database format:** databases made by 2026.101 and later are format v2
-  and open in 2026.108 unchanged. 2026.104 to 2026.108 open each
-  other's databases. 2026.108 has no format change: column names set
+  and open in 2026.109 unchanged. 2026.104 to 2026.109 open each
+  other's databases. 2026.109 and 2026.108 have no format change: column names set
   with the New Database dialog or `--column-name` are the same names a
   right click on a column label sets, and older releases show them.
 - **Format v1 databases** (made by 2025.x and older) still open outside
@@ -287,7 +294,7 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 3. **Install** the new release (section 4; on Linux `rh_install.sh`
    replaces the programs in `~/.encrypted_password_database/bin`; on
    Windows the setup upgrades in place).
-4. **Check:** `epdb_auth_tool --version` says 2026.108;
+4. **Check:** `epdb_auth_tool --version` says 2026.109;
    `epdb_auth_tool --check-version db.ehd` for each database (exit 0 = v2).
 5. **Open each database once** (the person, in the GUI or with
    `--db-stats` and a read-only list they do not paste back) and confirm

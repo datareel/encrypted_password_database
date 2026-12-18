@@ -1,6 +1,6 @@
 Encrypted Password Database
 
-Release 2026.108
+Release 2026.109
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025 (64-bit)
 Supports Windows 10 version 1903 or later and Windows 11 (32-bit, legacy)
@@ -10,6 +10,35 @@ x86_64 Linux with glibc 2.28 or later (Debian, Ubuntu, SUSE, Fedora)
 The Encrypted Password Database is an enterprise level application for
 storing authentication information and automating application password
 management.
+
+RELEASE 2026.109: FIPS MODE IS OPT-IN
+-------------------------------------
+* FIPS mode is opt-in on every platform: it is on only with
+  epdb_auth_tool --fips, EPDB_FIPS=1 (also for the GUI) or
+  FCRYPT_FIPS=1. A host in FIPS mode no longer turns it on by itself
+  (the Windows "System cryptography: Use FIPS compliant algorithms"
+  policy, /proc/sys/crypto/fips_enabled on Linux, an OpenSSL
+  configuration with fips=yes). The RHEL 8 FIPS build
+  (encrypted-password-database-fips, Red Hat's system OpenSSL 1.1.1k)
+  is the exception: that library follows the host. See FIPS MODE IS
+  OPT-IN below.
+* Fix: on a Windows host with the FIPS policy on (common on Windows
+  Server 2022 and 2025) the GUI did not start and the command line
+  programs stopped with "FIPS mode: the OpenSSL FIPS provider could not
+  be loaded". They now start outside FIPS mode, and --version says the
+  Windows FIPS policy is on.
+* The Windows setup installs the OpenSSL 3.5.9 FIPS provider (fips.dll)
+  and openssl.exe, runs the FIPS provider self-test (openssl
+  fipsinstall) and writes openssl.cnf next to the programs, so
+  epdb_auth_tool --fips --version and EPDB_FIPS=1 work after install
+  with no environment variables. The setup never fails because of FIPS:
+  a failed self-test is logged, and only --fips or EPDB_FIPS=1 then
+  report it with the command to run again. The Windows zips include
+  fips.dll and openssl.exe too.
+* Bundled fcrypt 2026.111 (the same FIPS opt-in change).
+* epdb_auth_tool --version no longer prints "FIPS mode: FIPS mode:".
+* The database format is unchanged: 2026.101 and later open 2026.109
+  databases, and 2026.104 to 2026.109 open each other's databases.
 
 RELEASE 2026.108: SSH KEYS, KEY GENERATION, FCRYPT, ANY LINUX
 --------------------------------------------------------------
@@ -930,7 +959,7 @@ INSTALLING ON WINDOWS
 ---------------------
 Windows installer (64-bit, administrator install):
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_setup.exe
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_setup.exe
 
 The setup installs the GUI, epdb_auth_tool.exe, fcrypt.exe, fdecrypt.exe,
 fmigrate.exe (2026.108 and later), smartcard_list.bat, the OpenSSL
@@ -940,7 +969,7 @@ Database, adds Start Menu shortcuts, installs the Microsoft Visual C++
 x64 runtime if it is missing, and can add the program folder to the
 system PATH (optional task) and a desktop shortcut. Silent install:
 
-encrypted_password_database_2026_108_windows_setup.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="addpath"
+encrypted_password_database_2026_109_windows_setup.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="addpath"
 
 Upgrading: releases before 2026.102 were zip files with no installer.
 Install the setup, then delete the old unzipped EXE files (or keep
@@ -956,11 +985,11 @@ On 32-bit Windows (Windows 10 version 1903 or later and Windows 11),
 use the 32-bit setup, which installs to C:\Program Files (x86)\DataReel\
 Encrypted Password Database and the Microsoft Visual C++ x86 runtime:
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_32bit_setup.exe
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_32bit_setup.exe
 
 Or download and unzip the 64-bit Windows binaries:
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_binaries.zip
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_binaries.zip
 
 The "encrypted_password_database.exe" and "epdb_auth_tool.exe" are
 standalone EXE files that can be run with no installer needed. They
@@ -984,9 +1013,9 @@ ways to install.
 account without root access:
 
 cd ${HOME}/Downloads
-wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
-tar xvfz encrypted_password_database_2026_108_linux_x86_64_binaries.tar.gz
-cd encrypted_password_database_2026_108_linux_x86_64_binaries
+wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_linux_x86_64_binaries.tar.gz
+tar xvfz encrypted_password_database_2026_109_linux_x86_64_binaries.tar.gz
+cd encrypted_password_database_2026_109_linux_x86_64_binaries
 ./linux_install.sh
 
 linux_install.sh (rh_install.sh runs it too) picks the build from the
@@ -1005,12 +1034,12 @@ EPDB_BUILD=<folder> ./linux_install.sh chooses a build.
 /usr/bin, with the help pages in /usr/share/encrypted_password_database,
 the desktop file and the icons:
 
-sudo dnf install ./encrypted-password-database-2026.108-1.el10.x86_64.rpm
-sudo dnf install ./encrypted-password-database-2026.108-1.el9.x86_64.rpm
-sudo dnf install ./encrypted-password-database-2026.108-1.el8.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.109-1.el10.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.109-1.el9.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.109-1.el8.x86_64.rpm
 
 On a RHEL 8 host in FIPS mode use
-encrypted-password-database-fips-2026.108-1.el8.x86_64.rpm instead (the
+encrypted-password-database-fips-2026.109-1.el8.x86_64.rpm instead (the
 system OpenSSL 1.1.1k, FIPS validated; no quantum-resistant users). dnf
 installs the libraries the programs need. Each user's databases, keys
 and settings stay in ~/.encrypted_password_database, as with the

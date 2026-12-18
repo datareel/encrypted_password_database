@@ -8,7 +8,7 @@
 # Defined by make_rpms.sh:
 #   pkgdir       the unpacked Linux binaries package
 #   epdb_build   its build folder: rhel10, rhel9, rhel8_openssl35 or rhel8
-#   epdb_version the release (2026.108)
+#   epdb_version the release (2026.109)
 #   epdb_fips    1 for the RHEL 8 FIPS package (the rhel8 build)
 
 %global debug_package %{nil}
