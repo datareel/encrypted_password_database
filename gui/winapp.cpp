@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, GCC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 09/20/1999
-// Date Last Modified: 12/30/2023
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2001-2025 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -53,9 +53,12 @@ bool WinApp::OnInit(void)
 #endif
 
   // 11/18/2026: FIPS 140-3 mode and the OpenSSL library context, as fcrypt
-  // and epdb_auth_tool: FIPS mode on a host in FIPS mode or with
-  // EPDB_FIPS=1 (or FCRYPT_FIPS=1), EPDB_FIPS=0 turns it off. A build that
-  // needs OpenSSL 3.5 also refuses an older OpenSSL library here.
+  // and epdb_auth_tool: FIPS mode with EPDB_FIPS=1 (or FCRYPT_FIPS=1),
+  // EPDB_FIPS=0 turns it off. A build that needs OpenSSL 3.5 also refuses
+  // an older OpenSSL library here. 12/18/2026: FIPS mode is opt-in: a host
+  // in FIPS mode (the Windows FIPS policy, Linux fips_enabled) does not
+  // turn it on, so the program starts out of the box; only the RHEL 8
+  // system OpenSSL 1.1.1k build follows the host.
   {
     const char *e = getenv("EPDB_FIPS");
     int req = FC_FIPS_AUTO;

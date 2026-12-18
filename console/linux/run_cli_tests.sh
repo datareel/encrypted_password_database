@@ -28,12 +28,13 @@ if [ ! -f ${TOOL} ]; then
     echo "ERROR: Missing ${TOOL}, run make first"
     exit 1
 fi
-# 11/19/2026: In FIPS mode (a host in FIPS mode or EPDB_FIPS=1) v1 databases
-# are refused; the v1 steps below use --no-fips, and one check confirms the
-# refusal
+# 11/19/2026: In FIPS mode v1 databases are refused; the v1 steps below
+# use --no-fips, and one check confirms the refusal. 12/18/2026: FIPS mode
+# is opt-in (EPDB_FIPS=1 or FCRYPT_FIPS=1; the RHEL 8 system OpenSSL build
+# follows the host), so ask the tool whether it runs in FIPS mode
 V1OPT=""
 FIPS_ON=0
-if [ "$(cat /proc/sys/crypto/fips_enabled 2>/dev/null)" = "1" ] || [ "${EPDB_FIPS}" = "1" ]; then
+if ${TOOL} --version 2>&1 | grep -q "FIPS mode on"; then
     V1OPT="--no-fips"
     FIPS_ON=1
 fi

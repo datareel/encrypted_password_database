@@ -17,6 +17,19 @@
 ; /DArch32. The 32-bit setup has its own AppId and installs in
 ; Program Files (x86); both use the same user data folder.
 ;
+; 12/18/2026: FIPS mode is opt-in (--fips, EPDB_FIPS=1 or FCRYPT_FIPS=1);
+; the Windows FIPS policy does not turn it on. The setup installs the
+; OpenSSL 3.5 FIPS provider (fips.dll) and openssl.exe from the same
+; OpenSSL build as the programs, runs "openssl fipsinstall" (the FIPS
+; self-test, which writes fipsmodule.cnf) and writes openssl.cnf in
+; {app}. The programs read both from their own folder in FIPS mode, so
+; OPENSSL_CONF and OPENSSL_MODULES are not set. A failed fipsinstall is
+; logged and never fails the setup: only --fips then reports it.
+; fips.dll and openssl.exe come from the release folder if it has them,
+; else from OpenSSLDir (/DOpenSSLDir=..., default e:\3plibs\openssl64,
+; or e:\3plibs\openssl32 with /DArch32): lib\ossl-modules\fips.dll and
+; bin\openssl.exe.
+;
 ; User data is never touched: databases, keys and the configuration
 ; file live in %USERPROFILE%\.encrypted_password_database and are left
 ; in place by an upgrade and by the uninstaller. Releases before
@@ -41,6 +54,31 @@
 #endif
 #ifndef Redist
   #error Define Redist, the path of vc_redist.x64.exe (vc_redist.x86.exe with /DArch32)
+#endif
+
+; 12/18/2026: The OpenSSL FIPS provider and openssl.exe, see above
+#ifndef OpenSSLDir
+  #ifdef Arch32
+    #define OpenSSLDir "e:\3plibs\openssl32"
+  #else
+    #define OpenSSLDir "e:\3plibs\openssl64"
+  #endif
+#endif
+#if FileExists(StageDir + "\fips.dll")
+  #define FipsDll StageDir + "\fips.dll"
+#else
+  #define FipsDll OpenSSLDir + "\lib\ossl-modules\fips.dll"
+#endif
+#if FileExists(StageDir + "\openssl.exe")
+  #define OpenSSLExe StageDir + "\openssl.exe"
+#else
+  #define OpenSSLExe OpenSSLDir + "\bin\openssl.exe"
+#endif
+#if !FileExists(FipsDll)
+  #error fips.dll not found in StageDir or OpenSSLDir\lib\ossl-modules: build OpenSSL with enable-fips and nmake install_fips, or pass /DOpenSSLDir=...
+#endif
+#if !FileExists(OpenSSLExe)
+  #error openssl.exe not found in StageDir or OpenSSLDir\bin: pass /DOpenSSLDir=... (the OpenSSL 3.5 build of this setup's architecture)
 #endif
 
 [Setup]
@@ -98,6 +136,10 @@ Source: "{#StageDir}\fdecrypt.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\fmigrate.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\fcrypt\README.txt"; DestDir: "{app}\docs"; DestName: "fcrypt_README.txt"; Flags: ignoreversion
 Source: "..\..\..\fcrypt\LICENSE"; DestDir: "{app}\docs"; DestName: "fcrypt_LICENSE.txt"; Flags: ignoreversion
+; 12/18/2026: The OpenSSL 3.5 FIPS provider and openssl.exe (for
+; fipsinstall at install), same OpenSSL build and architecture
+Source: "{#FipsDll}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#OpenSSLExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; DestName: "README_windows.txt"; Flags: ignoreversion
 Source: "{#StageDir}\sha256sum.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\..\README.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -114,6 +156,13 @@ Source: "{#Redist}"; DestDir: "{tmp}"; DestName: "vc_redist.{#VcArch}.exe"; Flag
 [InstallDelete]
 ; 11/26/2026: The help of the release installed before, so no old page stays
 Type: filesandordirs; Name: "{app}\docs\help"
+; 12/18/2026: fipsmodule.cnf is made again for the new fips.dll
+Type: files; Name: "{app}\fipsmodule.cnf"
+
+[UninstallDelete]
+; 12/18/2026: Made at install, not by [Files]
+Type: files; Name: "{app}\fipsmodule.cnf"
+Type: files; Name: "{app}\openssl.cnf"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -164,6 +213,62 @@ begin
     exit;
   end;
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Path) + ';') = 0;
+end;
+
+// 12/18/2026: Set up the FIPS provider for FIPS mode (opt-in): run the
+// FIPS self-test, which writes fipsmodule.cnf, and write openssl.cnf next
+// to the programs. Nothing here can fail the setup: a failure is logged
+// (Setup log, /LOG) and only --fips or EPDB_FIPS=1 then reports it.
+procedure SetupFipsProvider();
+var
+  App, AppFwd, Conf: String;
+  ResultCode: Integer;
+begin
+  App := ExpandConstant('{app}');
+  if not Exec(App + '\openssl.exe',
+              'fipsinstall -out "' + App + '\fipsmodule.cnf" -module "' + App + '\fips.dll"',
+              App, SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    Log('FIPS: could not run openssl.exe fipsinstall: ' + SysErrorMessage(ResultCode) + '. FIPS mode (opt-in) will not be available until it is run.');
+  end
+  else if (ResultCode <> 0) or not FileExists(App + '\fipsmodule.cnf') then
+  begin
+    Log('FIPS: openssl fipsinstall failed, exit code ' + IntToStr(ResultCode) + '. FIPS mode (opt-in) will not be available until it is run again.');
+  end
+  else
+    Log('FIPS: openssl fipsinstall passed, wrote ' + App + '\fipsmodule.cnf');
+
+  // OpenSSL reads a backslash as an escape character, so the .include
+  // path uses forward slashes. A path with spaces needs no quotes.
+  AppFwd := App;
+  StringChangeEx(AppFwd, '\', '/', True);
+  Conf := 'config_diagnostics = 1' + #13#10 +
+          'openssl_conf = openssl_init' + #13#10 +
+          '.include ' + AppFwd + '/fipsmodule.cnf' + #13#10 +
+          '[openssl_init]' + #13#10 +
+          'providers = provider_sect' + #13#10 +
+          '[provider_sect]' + #13#10 +
+          'fips = fips_sect' + #13#10 +
+          'base = base_sect' + #13#10 +
+          'default = default_sect' + #13#10 +
+          '[base_sect]' + #13#10 +
+          'activate = 1' + #13#10 +
+          '[default_sect]' + #13#10 +
+          'activate = 1' + #13#10;
+  if not SaveStringToFile(App + '\openssl.cnf', Conf, False) then
+    Log('FIPS: could not write ' + App + '\openssl.cnf');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    try
+      SetupFipsProvider();
+    except
+      Log('FIPS: setting up the FIPS provider failed: ' + GetExceptionMessage);
+    end;
+  end;
 end;
 
 // Remove the program folder from the system PATH on uninstall. Nothing

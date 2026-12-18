@@ -211,8 +211,8 @@ RELEASE 2026.107: QUANTUM-RESISTANT USERS, FIPS MODE, OPENSSL 3.5
 * Bundled fcrypt 2026.110: the ML-KEM-1024 key files, FIPS mode and the
   OpenSSL builds below.
 * FIPS 140-3 mode, as fcrypt: epdb_auth_tool --fips, --no-fips,
-  EPDB_FIPS=1 (also for the GUI; EPDB_FIPS=0 turns it off), or a host in
-  FIPS mode. In FIPS mode every crypto operation uses only the OpenSSL
+  EPDB_FIPS=1 (also for the GUI; EPDB_FIPS=0 turns it off). Since
+  12/18/2026 FIPS mode is opt-in, see FIPS MODE IS OPT-IN below. In FIPS mode every crypto operation uses only the OpenSSL
   FIPS provider (RHEL 9 and 10: the Red Hat FIPS provider) or, in the
   RHEL 8 system OpenSSL build, Red Hat's FIPS-validated OpenSSL 1.1.1k.
   Passwords, key files and RSA and smart card users work in FIPS mode. A
@@ -891,6 +891,41 @@ packages carry docs/help: the RHEL tar.gz in docs/help next to
 linux_install.sh, the Windows zips in docs\help next to the EXE files.
 
 
+FIPS MODE IS OPT-IN
+-------------------
+12/18/2026: FIPS 140-3 mode is opt-in on every platform. It is on only
+with epdb_auth_tool --fips (fcrypt --fips), EPDB_FIPS=1 (also for the
+GUI) or FCRYPT_FIPS=1. A host in FIPS mode does not turn it on by
+itself: not the Windows "System cryptography: Use FIPS compliant
+algorithms" policy, not /proc/sys/crypto/fips_enabled on Linux, and not
+an OpenSSL configuration with fips=yes. The programs work out of the
+box on such a host; before, the GUI did not start on a Windows host
+with the FIPS policy on ("the OpenSSL FIPS provider could not be
+loaded"). --version says when the host is in FIPS mode and FIPS mode
+is off. To run in FIPS mode every time, set EPDB_FIPS=1 for the
+account or the system.
+
+One exception: the RHEL 8 FIPS build (encrypted-password-database-fips,
+Red Hat's system OpenSSL 1.1.1k) follows the host, because that library
+runs in FIPS mode by itself on a host in FIPS mode.
+
+On Windows the setup installs the OpenSSL 3.5 FIPS provider (fips.dll)
+and openssl.exe, runs the FIPS provider self-test (openssl fipsinstall,
+which writes fipsmodule.cnf) and writes openssl.cnf in the program
+folder. In FIPS mode the programs read them from their own folder; no
+environment variable is set. If the self-test fails at install, the
+setup still completes and logs it; only --fips or EPDB_FIPS=1 then
+reports the error, with the fipsinstall command to run again. Check
+FIPS mode with:
+
+epdb_auth_tool --fips --version
+fcrypt --fips --version
+
+The output shows "FIPS mode on, provider: OpenSSL FIPS Provider" and
+its version. With the zips, set up the FIPS provider as in FIPS MODE ON
+WINDOWS in fcrypt\README_windows_openssl.txt (docs\fcrypt_README.txt
+for fcrypt).
+
 INSTALLING ON WINDOWS
 ---------------------
 Windows installer (64-bit, administrator install):
@@ -898,7 +933,8 @@ Windows installer (64-bit, administrator install):
 https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_108_windows_setup.exe
 
 The setup installs the GUI, epdb_auth_tool.exe, fcrypt.exe, fdecrypt.exe,
-fmigrate.exe (2026.108 and later), smartcard_list.bat and
+fmigrate.exe (2026.108 and later), smartcard_list.bat, the OpenSSL
+FIPS provider fips.dll and openssl.exe (see FIPS MODE IS OPT-IN) and
 the README files to C:\Program Files\DataReel\Encrypted Password
 Database, adds Start Menu shortcuts, installs the Microsoft Visual C++
 x64 runtime if it is missing, and can add the program folder to the
@@ -1354,6 +1390,15 @@ Build the release zip first, unzip it, then:
 
 The setup is written to gui\msvc\installer\output. Keep the AppId in
 epdb.iss for every release so new setups upgrade in place.
+
+The setup also ships fips.dll and openssl.exe from the OpenSSL 3.5
+build of the same architecture (12/18/2026, FIPS MODE IS OPT-IN). Put
+them in the release zip folder and its sha256sum.txt, or give the
+OpenSSL install folder as the fourth argument (default
+e:\3plibs\openssl64, e:\3plibs\openssl32 for x86); ISCC stops if
+fips.dll or openssl.exe is missing:
+
+> build_installer.bat <unzipped zip folder> <vc_redist.x64.exe> x64 e:\3plibs\openssl64
 
 The release zips carry fcrypt.exe, fdecrypt.exe and fmigrate.exe from the
 fcrypt Windows release zip of the bundled fcrypt version (fcrypt/version.txt)

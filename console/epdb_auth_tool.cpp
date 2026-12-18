@@ -6,7 +6,7 @@
 // Compiler Used: MSVC, BCC32, GCC, HPUX aCC, SOLARIS CC
 // Produced By: DataReel Software Development Team
 // File Creation Date: 06/15/2003
-// Date Last Modified: 11/17/2026
+// Date Last Modified: 12/18/2026
 // Copyright (c) 2001-2026 DataReel Software Development
 // ----------------------------------------------------------- // 
 // ------------- Program Description and Details ------------- // 
@@ -91,7 +91,8 @@ gxString pq_public_file;       // --add-pq-public-key: makes the added user a hy
 gxString generate_pq_key_file; // --generate-pq-key
 int require_pq = 0;            // --require-pq
 // 11/18/2026: FIPS 140-3 mode, as fcrypt: --fips, --no-fips, EPDB_FIPS=1
-// or FCRYPT_FIPS=1, or a host in FIPS mode
+// or FCRYPT_FIPS=1. 12/18/2026: FIPS mode is opt-in, a host in FIPS mode
+// does not turn it on (except the RHEL 8 system OpenSSL 1.1.1k build)
 int fips_request = FC_FIPS_AUTO;
 int has_passphrase = 0;
 int ERROR_LEVEL = 0;
@@ -1248,7 +1249,9 @@ void DisplayVersion()
     const char *e = getenv("EPDB_FIPS");
     if(fips_request == FC_FIPS_AUTO && e && strcmp(e, "1") == 0) fips_request = FC_FIPS_ON;
     if(FC_crypto_init(fips_request, fips_err)) cout << FC_crypto_status().c_str() << "\n" << flush;
-    else cout << "FIPS mode: " << fips_err.c_str() << "\n" << flush;
+    // 12/18/2026: The error already starts with "FIPS mode:" where it is
+    // about FIPS mode, so do not print that twice
+    else cout << "ERROR: " << fips_err.c_str() << "\n" << flush;
     // 11/19/2026: The RHEL crypto policy, as fcrypt (FUTURE: RSA 3072 for new access)
     if(!FC_crypto_policy().is_null()) {
       cout << "Crypto policy: " << FC_crypto_policy().c_str() << " (new RSA and smart card access needs keys of at least "
@@ -1324,8 +1327,8 @@ void HelpMessage()
   cout << "          --generate-pq-key=file (Make a user's ML-KEM-1024 key: file, passphrase protected, and file.pub.pem;" << "\n" << flush;
   cout << "                 the same key files as fcrypt)" << "\n" << flush;
   cout << "          --require-pq (Refuse to add, or keep in a rekey, a user without an ML-KEM-1024 key)" << "\n" << flush;
-  cout << "          --fips (FIPS 140-3 mode: only the OpenSSL FIPS provider; also EPDB_FIPS=1 or a host in FIPS mode)" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, even if the system is in FIPS mode)" << "\n" << flush;
+  cout << "          --fips (FIPS 140-3 mode, opt-in: only the OpenSSL FIPS provider; also EPDB_FIPS=1 or FCRYPT_FIPS=1)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides EPDB_FIPS=1 and FCRYPT_FIPS=1)" << "\n" << flush;
   cout << "          --add-username (Username being added for public RSA key file or smart card cert)" << "\n" << flush;
 #else
   cout << "          --add-username (Username being added for public RSA key file)" << "\n" << flush;

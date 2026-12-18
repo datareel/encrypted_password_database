@@ -234,9 +234,17 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
    OpenSSL 1.1.1k, no quantum-resistant users) on a FIPS-mode host,
    `rhel8_openssl35` (OpenSSL 3.5 built in, quantum-resistant users)
    otherwise. Never change a host's FIPS mode to make an install work.
+   FIPS mode is opt-in (12/18/2026): only `--fips`, `EPDB_FIPS=1` or
+   `FCRYPT_FIPS=1` turn it on; a host in FIPS mode (Windows FIPS policy,
+   Linux `fips_enabled`) does not, except the RHEL 8 `rhel8` build, which
+   follows the host.
 3. **Windows:** run the setup (64-bit, or the 32-bit setup on 32-bit
    Windows). It installs the Visual C++ runtime if it is missing and can
    add the program folder to the PATH. Or unzip the binaries package.
+   The setup also installs the OpenSSL FIPS provider (`fips.dll`,
+   `openssl.exe`) and self-tests it (`openssl fipsinstall`); a failed
+   self-test never fails the setup. Check FIPS mode (opt-in) with
+   `epdb_auth_tool --fips --version`.
 4. **Smart cards:** install OpenSC (Linux, or Windows without ActivClient);
    on Windows a DoD CAC uses ActivClient by default. Check the card with
    `smartcard_list.sh` or `smartcard_list.bat` (help page `smart_card.php`).

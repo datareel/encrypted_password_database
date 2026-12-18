@@ -71,8 +71,10 @@ else
         fi
     fi
     if [ "${FIPS}" = "1" ]; then
-        echo "WARNING: FIPS mode is on, but only the RHEL builds use a FIPS validated OpenSSL. The generic build"
-        echo "         works with FIPS mode off (EPDB_FIPS=0) or uses its own OpenSSL 3.5 without a FIPS provider."
+        # 12/18/2026: FIPS mode is opt-in, so the generic build runs here
+        # outside FIPS mode; it has no FIPS provider for --fips/EPDB_FIPS=1
+        echo "WARNING: The host is in FIPS mode, but only the RHEL builds use a FIPS validated OpenSSL. The generic build"
+        echo "         runs outside FIPS mode (FIPS mode is opt-in) and has no FIPS provider for --fips or EPDB_FIPS=1."
     fi
 fi
 if [ ${RHEL_VERSION} -eq 8 ] && [ "${FIPS}" = "1" ] && [ "${BUILD}" = "rhel8_openssl35" ]; then
