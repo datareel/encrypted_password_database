@@ -37,6 +37,10 @@ RELEASE 2026.109: FIPS MODE IS OPT-IN
   fips.dll and openssl.exe too.
 * Bundled fcrypt 2026.111 (the same FIPS opt-in change).
 * epdb_auth_tool --version no longer prints "FIPS mode: FIPS mode:".
+* --fips and --no-fips work in any position on the command line, in
+  epdb_auth_tool and the bundled fcrypt programs. Before, --version was
+  handled as soon as it was read, so "epdb_auth_tool --version --fips"
+  said FIPS mode off.
 * The database format is unchanged: 2026.101 and later open 2026.109
   databases, and 2026.104 to 2026.109 open each other's databases.
 
@@ -932,7 +936,19 @@ box on such a host; before, the GUI did not start on a Windows host
 with the FIPS policy on ("the OpenSSL FIPS provider could not be
 loaded"). --version says when the host is in FIPS mode and FIPS mode
 is off. To run in FIPS mode every time, set EPDB_FIPS=1 for the
-account or the system.
+account or the system. --no-fips turns FIPS mode off for one run.
+--fips and --no-fips work in any position on the command line, before
+or after --version; when both are given the last one wins. The GUI
+reads only EPDB_FIPS (EPDB_FIPS=0 turns it off).
+
+Check FIPS mode on Windows in PowerShell (the default install folder):
+
+$d = "C:\Program Files\DataReel\Encrypted Password Database"
+& "$d\epdb_auth_tool.exe" --fips --version
+$env:EPDB_FIPS=1; & "$d\epdb_auth_tool.exe" --version; Remove-Item Env:EPDB_FIPS
+
+FIPS mode is on when --version shows "FIPS mode on, provider: OpenSSL
+FIPS Provider".
 
 One exception: the RHEL 8 FIPS build (encrypted-password-database-fips,
 Red Hat's system OpenSSL 1.1.1k) follows the host, because that library

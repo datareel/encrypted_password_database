@@ -142,3 +142,32 @@ To build the datareel library as a DLL with SSL enabled:
 In the openssl.env file set the path to your openssl installation directory.
 
 > nmake -f msvc.mak
+
+--
+FIPS MODE ON WINDOWS (2026.109)
+
+FIPS 140-3 mode is opt-in: it is on only with epdb_auth_tool --fips,
+EPDB_FIPS=1 (also for the GUI) or FCRYPT_FIPS=1. The Windows "System
+cryptography: Use FIPS compliant algorithms" policy does not turn it
+on, so the programs start on a Windows Server with that policy on.
+--fips and --no-fips work in any position on the command line.
+
+The release builds use OpenSSL 3.5.9 LTS built with enable-fips and
+installed with install_fips (see fcrypt\README_windows_openssl.txt for
+the current build commands). gui\msvc\installer\build_installer.bat
+takes the OpenSSL install folder and the setup ships its
+lib\ossl-modules\fips.dll and bin\openssl.exe. At install the setup
+runs openssl fipsinstall (writing fipsmodule.cnf) and writes
+openssl.cnf next to the programs, which read both from their own
+folder in FIPS mode. A failed self-test never fails the setup; only
+--fips or EPDB_FIPS=1 then reports the error. For the zips, follow
+FIPS MODE ON WINDOWS in fcrypt\README_windows_openssl.txt.
+
+Check FIPS mode in PowerShell (the default install folder):
+
+$d = "C:\Program Files\DataReel\Encrypted Password Database"
+& "$d\epdb_auth_tool.exe" --fips --version
+$env:EPDB_FIPS=1; & "$d\epdb_auth_tool.exe" --version; Remove-Item Env:EPDB_FIPS
+
+FIPS mode is on when --version shows "FIPS mode on, provider: OpenSSL
+FIPS Provider".

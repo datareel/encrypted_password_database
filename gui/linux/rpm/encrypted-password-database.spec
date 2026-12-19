@@ -47,11 +47,13 @@ scripts and services (epdb_auth_tool). A database opens with a password,
 a key file, an RSA private key (PEM or OpenSSH) or a smart card (DoD
 CAC, PIV), and RSA and smart card users can also be quantum-resistant
 (ML-KEM-1024). fcrypt, fdecrypt and fmigrate encrypt files with the
-same keys and cards.
+same keys and cards. FIPS 140-3 mode is opt-in: --fips (in any position
+on the command line), EPDB_FIPS=1 or FCRYPT_FIPS=1.
 %if 0%{?epdb_fips}
 
 This package holds the RHEL 8 build for hosts in FIPS mode: it uses Red
-Hat's FIPS-validated system OpenSSL 1.1.1k (no quantum-resistant users).
+Hat's FIPS-validated system OpenSSL 1.1.1k (no quantum-resistant users),
+which follows the host's FIPS mode.
 %endif
 
 %prep

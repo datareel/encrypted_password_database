@@ -40,7 +40,8 @@ FIPS 140-3 mode is opt-in (2026.109 and later): it is on only with <code>epdb_au
 "System cryptography: Use FIPS compliant algorithms" policy does not turn it on, so the programs start
 on a Windows Server with that policy on. The setup installs the OpenSSL 3.5 FIPS provider (fips.dll) and
 runs its self-test (openssl fipsinstall); a failed self-test never fails the setup. Check FIPS mode with
-<code>epdb_auth_tool --fips --version</code>.
+<code>epdb_auth_tool --fips --version</code>. <code>--fips</code> works in any position on the command line (<code>--version --fips</code> gives the same answer), or set
+<code>EPDB_FIPS=1</code> for the account; FIPS mode is on when <code>--version</code> shows "FIPS mode on, provider: OpenSSL FIPS Provider".
 <br /><br />
 <h4>Smart cards on Windows</h4>
 For a DoD CAC install ActivClient, the Encrypted Password Database uses its PKCS#11 module

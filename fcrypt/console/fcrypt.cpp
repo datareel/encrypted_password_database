@@ -1837,6 +1837,14 @@ int main(int argc, char **argv)
     return ExitProgram(1);
   }
 
+  // 12/18/2026: --fips and --no-fips are read before the other options, so
+  // --version reports FIPS mode whatever the argument order (--version
+  // --fips said FIPS mode off). The last one given wins, as before.
+  for(int i = 1; i < argc; i++) {
+    if(strcmp(argv[i], "--fips") == 0) fips_request = FC_FIPS_ON;
+    else if(strcmp(argv[i], "--no-fips") == 0) fips_request = FC_FIPS_OFF;
+  }
+
   if(argc >= 2) {
     while (narg < argc) {
       if (arg[0] != '\0') {

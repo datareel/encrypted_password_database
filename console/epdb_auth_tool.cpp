@@ -312,6 +312,14 @@ int main(int argc, char **argv)
   int num_files = 0;
   int num_operations = 0;
   
+  // 12/18/2026: --fips and --no-fips are read before the other options, so
+  // --version reports FIPS mode whatever the argument order (--version
+  // --fips said FIPS mode off). The last one given wins, as before.
+  for(int i = 1; i < argc; i++) {
+    if(strcmp(argv[i], "--fips") == 0) fips_request = FC_FIPS_ON;
+    else if(strcmp(argv[i], "--no-fips") == 0) fips_request = FC_FIPS_OFF;
+  }
+
   if(argc >= 2) {
     while (narg < argc) {
       if (arg[0] == '\0') { // 10/25/2026: An empty argument looped forever
@@ -1328,7 +1336,7 @@ void HelpMessage()
   cout << "                 the same key files as fcrypt)" << "\n" << flush;
   cout << "          --require-pq (Refuse to add, or keep in a rekey, a user without an ML-KEM-1024 key)" << "\n" << flush;
   cout << "          --fips (FIPS 140-3 mode, opt-in: only the OpenSSL FIPS provider; also EPDB_FIPS=1 or FCRYPT_FIPS=1)" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, overrides EPDB_FIPS=1 and FCRYPT_FIPS=1)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides EPDB_FIPS=1 and FCRYPT_FIPS=1; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --add-username (Username being added for public RSA key file or smart card cert)" << "\n" << flush;
 #else
   cout << "          --add-username (Username being added for public RSA key file)" << "\n" << flush;
