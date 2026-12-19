@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How to Install on Windows - Encrypted Password Database 2026.109 Help</title>
+<title>How to Install on Windows - Encrypted Password Database 2026.111 Help</title>
 <link rel="stylesheet" href="help.css">
 <script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
 </head><body><div class="help-wrap">
-<p class="help-top">Encrypted Password Database 2026.109 help, installed with the program</p>
+<p class="help-top">Encrypted Password Database 2026.111 help, installed with the program</p>
 <h1 class="help-title">How to Install on Windows</h1>
 <article class="dr2-doc">
 Download and run the Windows setup (64-bit, administrator install):
 <br /><br />
-<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_setup.exe">encrypted_password_database_2026_109_windows_setup.exe</a>
+<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_setup.exe">encrypted_password_database_2026_111_windows_setup.exe</a>
 <br /><br />
 The setup installs the programs (the GUI, epdb_auth_tool.exe and, since 2026.108, the fcrypt, fdecrypt and fmigrate file encryption programs) to C:\Program Files\DataReel\Encrypted Password Database, adds Start Menu
 shortcuts, installs the Microsoft Visual C++ x64 runtime if it is missing, and can add the program folder to the
@@ -21,11 +21,11 @@ choose More info, then Run anyway.
 On 32-bit Windows (Windows 10 version 1903 or later and Windows 11), use the 32-bit setup, which installs to
 C:\Program Files (x86)\DataReel\Encrypted Password Database and the Microsoft Visual C++ x86 runtime:
 <br /><br />
-<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_32bit_setup.exe">encrypted_password_database_2026_109_windows_32bit_setup.exe</a>
+<a href="https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_32bit_setup.exe">encrypted_password_database_2026_111_windows_32bit_setup.exe</a>
 <br /><br />
 Or download and unzip the binaries for Windows:
 <br /><br />
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_windows_binaries.zip
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_binaries.zip
 <br /><br />
 The "encrypted_password_database.exe" and "epdb_auth_tool.exe" are standalone EXE files that
 can be run on any Windows system with no installer needed.
@@ -35,7 +35,7 @@ The programs need the Microsoft Visual C++ Redistributable (x64), which most Win
 <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">https://aka.ms/vs/17/release/vc_redist.x64.exe</a>
 <br /><br />
 <h4>FIPS mode on Windows</h4>
-FIPS 140-3 mode is opt-in (2026.109 and later): it is on only with <code>epdb_auth_tool --fips</code>,
+FIPS 140-3 mode is opt-in (2026.111 and later): it is on only with <code>epdb_auth_tool --fips</code>,
 <code>EPDB_FIPS=1</code> (also for the GUI) or <code>FCRYPT_FIPS=1</code>. The Windows
 "System cryptography: Use FIPS compliant algorithms" policy does not turn it on, so the programs start
 on a Windows Server with that policy on. The setup installs the OpenSSL 3.5 FIPS provider (fips.dll) and
@@ -62,20 +62,20 @@ Since release 2026.108 the programs run on any 64-bit x86 Linux with glibc 2.28 
 The RPMs install for all users: the programs in /usr/bin (the GUI, epdb_auth_tool, fcrypt, fdecrypt, fmigrate and epdb_smartcard_list), the help pages, the desktop file and the icons. dnf installs the libraries they need:
 <br /><br />
 <pre>
-&gt; sudo dnf install ./encrypted-password-database-2026.109-1.el10.x86_64.rpm   (RHEL 10)
-&gt; sudo dnf install ./encrypted-password-database-2026.109-1.el9.x86_64.rpm    (RHEL 9)
-&gt; sudo dnf install ./encrypted-password-database-2026.109-1.el8.x86_64.rpm    (RHEL 8)
+&gt; sudo dnf install ./encrypted-password-database-2026.111-1.el10.x86_64.rpm   (RHEL 10)
+&gt; sudo dnf install ./encrypted-password-database-2026.111-1.el9.x86_64.rpm    (RHEL 9)
+&gt; sudo dnf install ./encrypted-password-database-2026.111-1.el8.x86_64.rpm    (RHEL 8)
 </pre>
-On a RHEL 8 host in FIPS mode use encrypted-password-database-fips-2026.109-1.el8.x86_64.rpm instead: it uses Red Hat's FIPS-validated OpenSSL 1.1.1k (no quantum-resistant users). Each user's databases, keys and settings stay in ${HOME}/.encrypted_password_database.
+On a RHEL 8 host in FIPS mode use encrypted-password-database-fips-2026.111-1.el8.x86_64.rpm instead: it uses Red Hat's FIPS-validated OpenSSL 1.1.1k (no quantum-resistant users). Each user's databases, keys and settings stay in ${HOME}/.encrypted_password_database.
 <br /><br />
 <h4>Any Linux: the binaries package</h4>
 The Linux binaries package installs to your user account without root access, on any distribution:
 <br /><br />
 <pre>
 &gt; cd ${HOME}/Downloads
-&gt; wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_109_linux_x86_64_binaries.tar.gz
-&gt; tar xvfz encrypted_password_database_2026_109_linux_x86_64_binaries.tar.gz
-&gt; cd encrypted_password_database_2026_109_linux_x86_64_binaries
+&gt; wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_linux_x86_64_binaries.tar.gz
+&gt; tar xvfz encrypted_password_database_2026_111_linux_x86_64_binaries.tar.gz
+&gt; cd encrypted_password_database_2026_111_linux_x86_64_binaries
 &gt; ./linux_install.sh
 </pre>
 linux_install.sh (rh_install.sh runs it too) picks the build from the kernel, the machine and the distribution: the RHEL 10, 9 or 8 build on RHEL and its rebuilds (on a RHEL 8 host in FIPS mode the FIPS build), and on any other Linux the generic build, which has OpenSSL 3.5 built in and needs only glibc 2.28 and GTK 3. Releases before 2026.108 were for RHEL only (encrypted_password_database_&lt;version&gt;_rhel_8_9_10_binaries.tar.gz).

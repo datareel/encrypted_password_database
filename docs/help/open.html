@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Opening an existing database - Encrypted Password Database 2026.109 Help</title>
+<title>Opening an existing database - Encrypted Password Database 2026.111 Help</title>
 <link rel="stylesheet" href="help.css">
 <script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
 </head><body><div class="help-wrap">
-<p class="help-top">Encrypted Password Database 2026.109 help, installed with the program</p>
+<p class="help-top">Encrypted Password Database 2026.111 help, installed with the program</p>
 <h1 class="help-title">Opening an existing database</h1>
 <article class="dr2-doc">
 To open an existing database click Open on the toolbar, select Open Database from the File menu or press Ctrl+O. The Unlock Database dialog asks for the database file and how to unlock it:
@@ -54,7 +54,7 @@ Several databases can be open at once. Each keeps its own key and its own column
 This is a persistent object oriented database. All additions, changes, or deletions are a direct write to the database. So there are no changes to save as there are no in-memory copies of the database. When you edit an item on the grid or from a dialog the data is encrypted and written directly to the database.
 <br /><br />
 <h4>Opening a database when the program starts</h4>
-Since release 2026.109 the program can open a database at start: <code>encrypted_password_database --open=path/name.ehd</code> (also <code>--open path/name.ehd</code>, or just the .ehd file name, so a shortcut or a file association can open it). The Unlock Database dialog then asks for the password, key file, private key or smart card as File &gt; Open does; no password or PIN is ever given on the command line. A name with spaces needs quotes, and ~/ and $HOME/ work as in the Unlock dialog. If the file does not exist or is not an .ehd file the program says so and stays open with no database. The options work in any order with <code>--fips</code> and <code>--no-fips</code>; <code>--help</code> lists them. On Windows, for example:
+Since release 2026.111 the program can open a database at start: <code>encrypted_password_database --open=path/name.ehd</code> (also <code>--open path/name.ehd</code>, or just the .ehd file name, so a shortcut or a file association can open it). The Unlock Database dialog then asks for the password, key file, private key or smart card as File &gt; Open does; no password or PIN is ever given on the command line. A name with spaces needs quotes, and ~/ and $HOME/ work as in the Unlock dialog. If the file does not exist or is not an .ehd file the program says so and stays open with no database. The options work in any order with <code>--fips</code> and <code>--no-fips</code>; <code>--help</code> lists them. On Windows, for example:
 <pre>
 "C:\Program Files\DataReel\Encrypted Password Database\encrypted_password_database.exe" --open="%USERPROFILE%\Documents\team logins.ehd" --fips
 </pre>

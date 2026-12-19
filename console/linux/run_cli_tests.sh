@@ -84,7 +84,7 @@ ${TESTDB} selftest ${testDIR} >>${logFILE} 2>&1
 check $? "helper self test: links, CSV formula escaping, private files, process setup"
 
 # 12/18/2026: --fips and --no-fips work in any position; --version --fips
-# said FIPS mode off before 2026.109
+# said FIPS mode off before 2026.111
 a=$(${TOOL} --fips --version 2>&1 | grep -i "fips")
 b=$(${TOOL} --version --fips 2>&1 | grep -i "fips")
 [ -n "${a}" ] && [ "${a}" = "${b}" ] && ! echo "${b}" | grep -q "^FIPS mode off"

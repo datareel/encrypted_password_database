@@ -144,7 +144,7 @@ In the openssl.env file set the path to your openssl installation directory.
 > nmake -f msvc.mak
 
 --
-FIPS MODE ON WINDOWS (2026.109)
+FIPS MODE ON WINDOWS (2026.111)
 
 FIPS 140-3 mode is opt-in: it is on only with epdb_auth_tool --fips,
 EPDB_FIPS=1 (also for the GUI) or FCRYPT_FIPS=1. The Windows "System

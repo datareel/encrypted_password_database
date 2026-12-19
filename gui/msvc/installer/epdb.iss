@@ -37,8 +37,8 @@
 ; install to remove; the installed program uses the same
 ; %USERPROFILE%\.encrypted_password_database as the unzipped programs.
 
-#define AppVersion "2026.109"
-#define AppVersionFile "2026_109"
+#define AppVersion "2026.111"
+#define AppVersionFile "2026_111"
 #ifdef Arch32
   #define VcArch "x86"
   #define SetupName "windows_32bit_setup"

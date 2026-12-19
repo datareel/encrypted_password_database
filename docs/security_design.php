@@ -25,7 +25,7 @@
 </style>
 <article class="dr2-doc">
 
-<p><b>Release:</b> 2026.109 (database format v2). <b>Audience:</b> security reviewers, administrators and
+<p><b>Release:</b> 2026.111 (database format v2). <b>Audience:</b> security reviewers, administrators and
 anyone deciding whether to trust EPDB with their passwords. The source code is published, so everything on
 this page can be checked against it; the design does not depend on keeping it secret.</p>
 
@@ -203,7 +203,7 @@ has a FIPS 140-3 mode (since 2026.107) in which every crypto operation uses only
 EPDB itself is not a FIPS-validated module, so it should not be described as FIPS validated; sites that
 require FIPS-validated cryptography should check their policy with their security office.</p>
 <ul>
-<li><b>When it is on:</b> FIPS mode is opt-in (2026.109): it is on only with <code>epdb_auth_tool --fips</code>,
+<li><b>When it is on:</b> FIPS mode is opt-in (2026.111): it is on only with <code>epdb_auth_tool --fips</code>,
 <code>EPDB_FIPS=1</code> (also for the GUI) or <code>FCRYPT_FIPS=1</code>. A host in FIPS mode does not turn it on by
 itself (the Windows "System cryptography: Use FIPS compliant algorithms" policy, Linux
 <code>/proc/sys/crypto/fips_enabled</code>, an OpenSSL configuration with <code>fips=yes</code>), so EPDB works on
@@ -222,7 +222,7 @@ ML-KEM (the Red Hat providers have none).</li>
 
 <h2 id="quantum">9. Quantum computing</h2>
 <p>A large quantum computer, if one is built, would change which parts of today&apos;s cryptography stay
-safe. Where EPDB stands in release 2026.109:</p>
+safe. Where EPDB stands in release 2026.111:</p>
 <ul>
 <li><b>Quantum-resistant:</b> AES-256 field encryption (the best known quantum attack roughly halves its
 strength, which leaves about 128 bits), HMAC-SHA256, PBKDF2 and the key derivation. A database opened only
