@@ -33,6 +33,7 @@ Main frame for this application.
 #include "app_defs.h"
 #include <wx/filename.h> // 11/26/2026: The installed help
 #include <wx/stdpaths.h>
+#include "fcfips.h" // 12/18/2026: FIPS mode in Help, About and the status bar
 
 // --------------------------------------------------------------
 // event tables and other macros for wxWindows
@@ -409,7 +410,10 @@ MainFrame::MainFrame(wxWindow *parent,
   CreateStatusBar(5);
   int widths[5] = { -3, -3, FromDIP(110), FromDIP(80), FromDIP(150) };
   GetStatusBar()->SetStatusWidths(5, widths);
-  SetStatusText(progcfg->ProgramName.c_str());
+  // 12/18/2026: Say when the program runs in FIPS mode
+  gxString st = progcfg->ProgramName;
+  if(FC_fips_mode()) st << " - FIPS mode";
+  SetStatusText(st.c_str());
   status_timer = new wxTimer(this, WXAPPFW_STATUS_TIMER);
   status_timer->Start(1000);
 #endif // wxUSE_STATUSBAR
@@ -696,6 +700,10 @@ void MainFrame::OnAbout(wxCommandEvent& WXUNUSED(event))
   char vbuf[32];
   snprintf(vbuf, sizeof(vbuf), "0x%lx", (unsigned long)OPENSSL_VERSION_NUMBER);
   d << "OpenSSL version number: " << vbuf << "\n";
+  // 12/18/2026: FIPS mode and the provider in use, and the host's FIPS
+  // mode when it is on and FIPS mode is off (as epdb_auth_tool --version).
+  // FIPS mode is opt-in: --fips, EPDB_FIPS=1 or FCRYPT_FIPS=1.
+  d << FC_crypto_status() << "\n";
 #ifdef __ENABLE_SMART_CARD__
   d << "\nSmart card enabled for " << (SC_uses_engine() ? SC_get_default_engine_ID() : "PKCS#11") << "\n"
     << "Smart card module: " << progcfg->SC_modulePath.c_str();

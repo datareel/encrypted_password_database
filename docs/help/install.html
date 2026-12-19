@@ -42,6 +42,9 @@ on a Windows Server with that policy on. The setup installs the OpenSSL 3.5 FIPS
 runs its self-test (openssl fipsinstall); a failed self-test never fails the setup. Check FIPS mode with
 <code>epdb_auth_tool --fips --version</code>. <code>--fips</code> works in any position on the command line (<code>--version --fips</code> gives the same answer), or set
 <code>EPDB_FIPS=1</code> for the account; FIPS mode is on when <code>--version</code> shows "FIPS mode on, provider: OpenSSL FIPS Provider".
+For the GUI use the Start menu shortcut "Encrypted Password Database (FIPS mode)", which starts it with
+<code>--fips</code>, or set <code>EPDB_FIPS=1</code>; Help, About shows the FIPS mode and the provider in use, and the
+status bar says "FIPS mode". If FIPS mode cannot be started, the GUI shows the error and does not open.
 <br /><br />
 <h4>Smart cards on Windows</h4>
 For a DoD CAC install ActivClient, the Encrypted Password Database uses its PKCS#11 module

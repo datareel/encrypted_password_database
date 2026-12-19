@@ -41,6 +41,11 @@ RELEASE 2026.109: FIPS MODE IS OPT-IN
   epdb_auth_tool and the bundled fcrypt programs. Before, --version was
   handled as soon as it was read, so "epdb_auth_tool --version --fips"
   said FIPS mode off.
+* The GUI takes --fips and --no-fips, and the Windows setup adds an
+  "Encrypted Password Database (FIPS mode)" Start menu shortcut. Help,
+  About shows the FIPS mode and the provider, and the status bar says
+  "FIPS mode" when it is on. A folder given on the GUI command line is
+  still used as the document folder; options are no longer taken for it.
 * The database format is unchanged: 2026.101 and later open 2026.109
   databases, and 2026.104 to 2026.109 open each other's databases.
 
@@ -938,8 +943,16 @@ loaded"). --version says when the host is in FIPS mode and FIPS mode
 is off. To run in FIPS mode every time, set EPDB_FIPS=1 for the
 account or the system. --no-fips turns FIPS mode off for one run.
 --fips and --no-fips work in any position on the command line, before
-or after --version; when both are given the last one wins. The GUI
-reads only EPDB_FIPS (EPDB_FIPS=0 turns it off).
+or after --version; when both are given the last one wins.
+
+The GUI takes --fips and --no-fips too (encrypted_password_database
+--fips), and EPDB_FIPS=1 or FCRYPT_FIPS=1 (EPDB_FIPS=0 turns it off).
+The Windows setup adds a Start menu shortcut "Encrypted Password
+Database (FIPS mode)" that starts the GUI with --fips; the normal
+shortcut runs outside FIPS mode. Help, About shows the FIPS mode and the
+provider in use (and when the host is in FIPS mode and the program is
+not), and the status bar says "FIPS mode" at start. If FIPS mode cannot
+be started, the GUI shows the error and does not open.
 
 Check FIPS mode on Windows in PowerShell (the default install folder):
 

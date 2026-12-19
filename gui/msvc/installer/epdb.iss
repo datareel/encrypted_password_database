@@ -166,6 +166,8 @@ Type: files; Name: "{app}\openssl.cnf"
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
+; 12/18/2026: FIPS mode is opt-in; this extra shortcut starts the GUI with --fips
+Name: "{group}\{#AppName} (FIPS mode)"; Filename: "{app}\{#AppExe}"; Parameters: "--fips"; Comment: "Encrypted Password Database in FIPS 140-3 mode (OpenSSL FIPS provider only)"
 Name: "{group}\README"; Filename: "{app}\README.txt"
 Name: "{group}\Security Design (white paper)"; Filename: "{app}\docs\security_design.html"
 Name: "{group}\Help"; Filename: "{app}\docs\help\index.html"

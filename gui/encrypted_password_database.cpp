@@ -447,10 +447,18 @@ void InitProgramConfig(int argc, char *argv[])
   CfgData->UnLoad(); // Unload the Config file from memory
   delete CfgData;
 
-  // Command line argument overrides
-  if(argc >= 2) {
-    char *userdocdir = argv[1];
-    if(userdocdir) {
+  // Command line argument overrides. 12/18/2026: The document folder is
+  // the first argument that is not an option (--fips and --no-fips are
+  // read in WinApp::OnInit()); before, argv[1] was used even for --fips.
+  char *userdocdir = 0;
+  for(int i = 1; i < argc; i++) {
+    if(argv[i] && argv[i][0] != '\0' && !(argv[i][0] == '-' && argv[i][1] == '-')) {
+      userdocdir = argv[i];
+      break;
+    }
+  }
+  if(userdocdir) {
+    {
       if(::wxDirExists(userdocdir)) {
 	progcfg->docDir = userdocdir;
       }

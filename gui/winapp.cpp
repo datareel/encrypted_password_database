@@ -64,6 +64,14 @@ bool WinApp::OnInit(void)
     int req = FC_FIPS_AUTO;
     if(e && strcmp(e, "1") == 0) req = FC_FIPS_ON;
     else if(e && strcmp(e, "0") == 0) req = FC_FIPS_OFF;
+    // 12/18/2026: --fips and --no-fips on the command line, in any
+    // position, override EPDB_FIPS and FCRYPT_FIPS (the last one wins).
+    // InitProgramConfig() skips them when it looks for a document folder.
+    for(int i = 1; i < argc; i++) {
+      wxString a = argv[i];
+      if(a == "--fips") req = FC_FIPS_ON;
+      else if(a == "--no-fips") req = FC_FIPS_OFF;
+    }
     gxString fips_err;
     if(!FC_crypto_init(req, fips_err)) {
       wxMessageBox(wxString::FromUTF8(fips_err.c_str()), "Encrypted Password Database", wxOK | wxICON_ERROR);
