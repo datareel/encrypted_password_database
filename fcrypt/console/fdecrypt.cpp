@@ -183,7 +183,7 @@ void HelpMessage()
 #else
   cout << "          --list-users (List the users with RSA key access and exit)" << "\n" << flush;
 #endif
-  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; old format files need FIPS mode off; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --no-path (Restore only the file name, without the stored path)" << "\n" << flush;
   cout << "          --outfile=fname (Write decrypted output to specified file name)" << "\n" << flush;
   cout << "          --outdir=dir (Write decrypted output to this directory)" << "\n" << flush;

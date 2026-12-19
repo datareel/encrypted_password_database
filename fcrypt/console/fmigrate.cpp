@@ -239,7 +239,7 @@ void HelpMessage()
   cout << "          --iter=num (Key iterations used to encrypt the old files, default " << AES_DEF_ITERATIONS << ")" << "\n" << flush;
   cout << "          --key=aes_key (Key file the old files were encrypted with)" << "\n" << flush;
   cout << "          --new-iter=num (PBKDF2 iterations for the new files, default " << FC_DEF_ITERATIONS << ")" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --outdir=dir (Write the new files to this directory and keep the old files)" << "\n" << flush;
   cout << "          --password (Password the old files were encrypted with)" << "\n" << flush;
   cout << "          --rsa-key=file (Open the old files with a private RSA key)" << "\n" << flush;

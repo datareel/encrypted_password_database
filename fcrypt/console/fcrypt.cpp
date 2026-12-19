@@ -215,7 +215,7 @@ void HelpMessage()
   cout << "          --fips (FIPS mode, opt-in: only the OpenSSL FIPS provider; also FCRYPT_FIPS=1, see README.txt)" << "\n" << flush;
   cout << "          --iter=num (Set the number of PBKDF2 key iterations, default " << FC_DEF_ITERATIONS << ")" << "\n" << flush;
   cout << "          --key=aes_key (Use a key file for symmetric file encryption)" << "\n" << flush;
-  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1)" << "\n" << flush;
+  cout << "          --no-fips (Do not use FIPS mode, overrides FCRYPT_FIPS=1; --fips and --no-fips work in any position)" << "\n" << flush;
   cout << "          --outfile=fname (Write encrypted output to specified file name)" << "\n" << flush;
   cout << "          --outdir=dir (Write encrypted output to this directory)" << "\n" << flush;
   cout << "          --password (Use a password for symmetric file encryption, prompts for the password)" << "\n" << flush;
