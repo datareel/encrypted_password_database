@@ -265,7 +265,9 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
   the command line (before 2026.109, `--version --fips` reported FIPS
   mode off). The GUI takes `--fips` and `--no-fips` too, the Windows
   setup adds an "Encrypted Password Database (FIPS mode)" shortcut, and
-  Help, About shows the FIPS mode and provider.
+  Help, About shows the FIPS mode and provider. `--open=file.ehd` (or a
+  `file.ehd` argument) opens a database at start with the normal Unlock
+  dialog; never put a password or PIN on the GUI command line.
 - **Database format:** databases made by 2026.101 and later are format v2
   and open in 2026.109 unchanged. 2026.104 to 2026.109 open each
   other's databases. 2026.109 and 2026.108 have no format change: column names set

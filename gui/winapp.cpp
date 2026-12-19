@@ -42,6 +42,63 @@ bool WinApp::OnInit(void)
   SecureProcessSetup(); // 10/25/2026: Private files, no core dumps
   EPDBSetUTF8Locale();  // 10/27/2026: wxString char* conversions are UTF-8
 
+  // 12/18/2026: GUI command line options, in any order:
+  //   --fips, --no-fips       FIPS mode (read below, before FC_crypto_init())
+  //   --open=file.ehd, --open file.ehd, or file.ehd
+  //                           open this database at start: the Unlock
+  //                           Database dialog asks for the password, key
+  //                           file, RSA key or smart card, as File, Open
+  //                           does. No password or PIN is taken from the
+  //                           command line.
+  //   --help                  the options
+  //   folder                  the document folder (as before)
+  wxString open_file, open_err;
+  for(int i = 1; i < argc; i++) {
+    wxString a = argv[i], rest;
+    if(a == "--help" || a == "-h" || a == "/?") {
+      wxString h;
+      h << "Encrypted Password Database GUI options (in any order):\n\n"
+	<< "  --open=file.ehd   Open this database at start (also --open file.ehd, or file.ehd);\n"
+	<< "                    the Unlock Database dialog asks for the password, key file,\n"
+	<< "                    RSA key or smart card\n"
+	<< "  --fips            FIPS 140-3 mode (opt-in; also EPDB_FIPS=1 or FCRYPT_FIPS=1)\n"
+	<< "  --no-fips         Do not use FIPS mode (overrides EPDB_FIPS=1 and FCRYPT_FIPS=1)\n"
+	<< "  --help            This list\n"
+	<< "  folder            The document folder\n\n"
+	<< "Help, About shows the FIPS mode and the provider in use. For scripts use epdb_auth_tool.";
+#if defined (__WXMSW__)
+      wxMessageBox(h, "Encrypted Password Database", wxOK | wxICON_INFORMATION);
+#else
+      printf("%s\n", (const char *)h.utf8_str());
+#endif
+      return false;
+    }
+    if(a.StartsWith("--open=", &rest)) {
+      open_file = rest;
+      if(open_file.IsEmpty()) open_err = "--open= needs a database file name (file.ehd)";
+    }
+    else if(a == "--open") {
+      if(i + 1 < argc && !wxString(argv[i+1]).StartsWith("--")) open_file = argv[++i];
+      else open_err = "--open needs a database file name (--open=file.ehd)";
+    }
+    else if(!a.StartsWith("--") && a.Lower().EndsWith(".ehd") && open_file.IsEmpty()) {
+      open_file = a;
+    }
+  }
+  if(open_err.IsEmpty() && !open_file.IsEmpty()) {
+    // ~/, $HOME/ and ${HOME}/ as in the Unlock dialog, and a relative name
+    // from the folder the program was started in
+    wxFileName fn(EPDBExpandPath(open_file));
+    fn.MakeAbsolute();
+    open_file = fn.GetFullPath();
+    if(!open_file.Lower().EndsWith(".ehd")) {
+      open_err = "This is not an Encrypted Password Database file (.ehd):\n" + open_file;
+    }
+    else if(!wxFileExists(open_file)) {
+      open_err = "The database file does not exist:\n" + open_file;
+    }
+  }
+
 #ifdef __WXGTK__
   // 10/27/2026: A fixed Wayland app_id and X11 WM_CLASS, whatever the
   // binary is called, so the desktop finds encrypted_password_database.desktop
@@ -150,6 +207,18 @@ bool WinApp::OnInit(void)
   wxDialog::EnableLayoutAdaptation(true);
   frame->Show(TRUE);
   SetTopWindow(frame);
+
+  // 12/18/2026: --open: after the main window is up, the Unlock Database
+  // dialog for that file. A bad name is an error box, and the program
+  // stays open with no database.
+  if(!open_err.IsEmpty()) {
+    frame->CallAfter([open_err]() {
+      wxMessageBox(open_err, "Encrypted Password Database", wxOK | wxICON_ERROR, frame);
+    });
+  }
+  else if(!open_file.IsEmpty()) {
+    frame->CallAfter([open_file]() { frame->OpenDatabaseFile(open_file); });
+  }
 
 #ifdef __APP_DEBUG_VERSION__
     debug_log << "Returning from WinApp::OnInit() call" << "\n" << flush;

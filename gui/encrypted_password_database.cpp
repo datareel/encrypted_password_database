@@ -448,14 +448,27 @@ void InitProgramConfig(int argc, char *argv[])
   delete CfgData;
 
   // Command line argument overrides. 12/18/2026: The document folder is
-  // the first argument that is not an option (--fips and --no-fips are
-  // read in WinApp::OnInit()); before, argv[1] was used even for --fips.
+  // the first argument that is not an option and not a database file
+  // (--fips, --no-fips and --help are read in WinApp::OnInit()); before,
+  // argv[1] was used even for --fips. --open=file.ehd, --open file.ehd or
+  // a file.ehd argument names a database that WinApp::OnInit() opens at
+  // start (it reads them itself, as wxString, so any file name works);
+  // they are skipped here.
   char *userdocdir = 0;
   for(int i = 1; i < argc; i++) {
-    if(argv[i] && argv[i][0] != '\0' && !(argv[i][0] == '-' && argv[i][1] == '-')) {
-      userdocdir = argv[i];
-      break;
+    if(!argv[i] || argv[i][0] == '\0') continue;
+    gxString a(argv[i]);
+    if(a.Find("--open=") == 0) continue;
+    if(a == "--open") {
+      if(i + 1 < argc && argv[i+1] && !(argv[i+1][0] == '-' && argv[i+1][1] == '-')) i++;
+      continue;
     }
+    if(argv[i][0] == '-' && argv[i][1] == '-') continue;
+    gxString lc(a); lc.ToLower();
+    if(lc.length() > 4 && strcmp(lc.c_str() + lc.length() - 4, ".ehd") == 0) {
+      continue;
+    }
+    if(!userdocdir) userdocdir = argv[i];
   }
   if(userdocdir) {
     {

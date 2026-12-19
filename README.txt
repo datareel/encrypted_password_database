@@ -46,6 +46,10 @@ RELEASE 2026.109: FIPS MODE IS OPT-IN
   About shows the FIPS mode and the provider, and the status bar says
   "FIPS mode" when it is on. A folder given on the GUI command line is
   still used as the document folder; options are no longer taken for it.
+* The GUI opens a database at start: --open=file.ehd (or a file.ehd
+  argument). The Unlock Database dialog asks for the credential; no
+  password or PIN is taken from the command line. --help lists the GUI
+  options.
 * The database format is unchanged: 2026.101 and later open 2026.109
   databases, and 2026.104 to 2026.109 open each other's databases.
 
@@ -953,6 +957,17 @@ shortcut runs outside FIPS mode. Help, About shows the FIPS mode and the
 provider in use (and when the host is in FIPS mode and the program is
 not), and the status bar says "FIPS mode" at start. If FIPS mode cannot
 be started, the GUI shows the error and does not open.
+
+The GUI opens a database at start with --open=file.ehd (also --open
+file.ehd, or a file.ehd argument, for shortcuts and file associations).
+The Unlock Database dialog then asks for the password, key file,
+private key or smart card as File, Open does; no password or PIN is
+taken from the command line. ~/ and $HOME/ work as in the Unlock
+dialog. A missing file or a name that is not an .ehd file gives an
+error box and the GUI stays open with no database. The options work in
+any order; encrypted_password_database --help lists them:
+
+  encrypted_password_database --open="$HOME/team logins.ehd" --fips
 
 Check FIPS mode on Windows in PowerShell (the default install folder):
 
