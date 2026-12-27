@@ -68,6 +68,60 @@ static int epdb_kms_wrap(const FCKmsConfig &c, const char *kek, const unsigned c
   return FC_KMS_OK;
 }
 
+int EPDBKmsHasBlock(gxDatabase *f, const char *kek, gxString &err)
+{
+  DatabaseUserAuth db_auth;
+  db_auth.f = f;
+  if(db_auth.LoadStaticDataBlocks() != 0) {
+    err = db_auth.err;
+    return -1;
+  }
+  gxString name;
+  name << "kms:" << kek;
+  for(gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead(); p; p = p->next) {
+    if(EPDBBlockIsKMS(p->data.block_header.block_type) && p->data.username == name) return 1;
+  }
+  return 0;
+}
+
+int EPDBKmsWrapBlock(const MemoryBuffer &keyset, const FCKmsConfig &c, const char *kek, StaticDataBlock &block,
+		     gxString &err, std::string &notes)
+{
+  if(!kek || !FC_kms_valid_kek(kek)) {
+    err << clear << "Bad KEK name, a drkms KEK name is 1 to 128 of a-z 0-9 / _ . -";
+    return FC_KMS_USAGE;
+  }
+  if(!EPDBIsKeyset(keyset)) {
+    err << clear << "A KMS block needs a v2 database, upgrade it first with --upgrade-db";
+    return FC_KMS_USAGE;
+  }
+  return epdb_kms_wrap(c, kek, EPDBKeysetID(keyset), EPDBKeysetKey(keyset, EPDB_KEY_MASTER), block, err, notes);
+}
+
+int EPDBKmsAddBlock(gxDatabase *f, const MemoryBuffer &keyset, const StaticDataBlock &block, gxString &err)
+{
+  DatabaseUserAuth db_auth;
+  db_auth.f = f;
+  if(db_auth.LoadStaticDataBlocks() != 0) {
+    err = db_auth.err;
+    return FC_KMS_USAGE;
+  }
+  for(gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead(); p; p = p->next) {
+    if(EPDBBlockIsKMS(p->data.block_header.block_type) && p->data.username == block.username) {
+      err << clear << "The database already has the KMS block " << block.username << ", remove it first";
+      return EPDB_KMS_NOT_FOUND;
+    }
+  }
+  StaticDataBlock b = block; // gxList::Add() takes a non-const reference
+  db_auth.static_block_list.Add(b);
+  if(db_auth.UpdateStaticData() != 0 || db_auth.WriteStaticDataArea() != 0) {
+    err = db_auth.err;
+    return FC_KMS_USAGE;
+  }
+  if(EPDBSeal(f, keyset, err) != 0) return FC_KMS_USAGE;
+  return FC_KMS_OK;
+}
+
 int EPDBKmsAdd(gxDatabase *f, const MemoryBuffer &keyset, const FCKmsConfig &c, const char *kek, int dry_run,
 	       gxString &err, std::string &notes)
 {
@@ -79,30 +133,17 @@ int EPDBKmsAdd(gxDatabase *f, const MemoryBuffer &keyset, const FCKmsConfig &c, 
     err << clear << "A KMS block needs a v2 database, upgrade it first with --upgrade-db";
     return FC_KMS_USAGE;
   }
-  DatabaseUserAuth db_auth;
-  db_auth.f = f;
-  if(db_auth.LoadStaticDataBlocks() != 0) {
-    err = db_auth.err;
-    return FC_KMS_USAGE;
-  }
-  gxString name;
-  name << "kms:" << kek;
-  for(gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead(); p; p = p->next) {
-    if(EPDBBlockIsKMS(p->data.block_header.block_type) && p->data.username == name) {
-      err << clear << "The database already has the KMS block " << name << ", remove it first";
-      return EPDB_KMS_NOT_FOUND;
-    }
+  // The duplicate is refused before the key server is asked
+  int has = EPDBKmsHasBlock(f, kek, err);
+  if(has < 0) return FC_KMS_USAGE;
+  if(has) {
+    err << clear << "The database already has the KMS block kms:" << kek << ", remove it first";
+    return EPDB_KMS_NOT_FOUND;
   }
   StaticDataBlock block;
-  int rv = epdb_kms_wrap(c, kek, EPDBKeysetID(keyset), EPDBKeysetKey(keyset, EPDB_KEY_MASTER), block, err, notes);
+  int rv = EPDBKmsWrapBlock(keyset, c, kek, block, err, notes);
   if(rv != FC_KMS_OK || dry_run) return rv;
-  db_auth.static_block_list.Add(block);
-  if(db_auth.UpdateStaticData() != 0 || db_auth.WriteStaticDataArea() != 0) {
-    err = db_auth.err;
-    return FC_KMS_USAGE;
-  }
-  if(EPDBSeal(f, keyset, err) != 0) return FC_KMS_USAGE;
-  return FC_KMS_OK;
+  return EPDBKmsAddBlock(f, keyset, block, err);
 }
 
 int EPDBKmsOpen(gxDatabase *f, const FCKmsConfig &c, const char *kek, MemoryBuffer &keyset, gxString &used_slot,

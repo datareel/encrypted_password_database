@@ -38,7 +38,8 @@ PROJECT_DIR = ..
 # Setup additional paths for includes and source code
 APP_PATH = $(PROJECT_DIR)
 
-ADD_INC_PATHS = -I../../include -I../../src -I../ -I$(DATAREEL_INCLUDE_PATH) -I$(FCRYPT_INCLUDE_PATH)
+# 12/27/2026: fcrypt/3plibs/drkms, the drkms wire format for KMS blocks
+ADD_INC_PATHS = -I../../include -I../../src -I../ -I$(DATAREEL_INCLUDE_PATH) -I$(FCRYPT_INCLUDE_PATH) -I$(FCRYPT_PATH)/3plibs/drkms
 
 # Compile the files and build the executable
 # ===============================================================

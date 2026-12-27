@@ -30,7 +30,7 @@ USA
 KMS (drkms key server) blocks of v2 databases: the key server calls.
 The block format is in db_auth.cpp (DB_AUTH_BLOCK_TYPE_KMS, see
 db_auth.h); the drkms client is fcrypt's fckms (fcrypt/include/fckms.h).
-Only the console tool links this file and the client.
+The console tool and (12/27/2026) the GUI link this file and the client.
 */
 // ----------------------------------------------------------- //
 #ifndef __DB_KMS_HPP__
@@ -52,6 +52,17 @@ const int EPDB_KMS_NOT_FOUND = 3;
 // wraps the key and nothing is written.
 int EPDBKmsAdd(gxDatabase *f, const MemoryBuffer &keyset, const FCKmsConfig &c, const char *kek, int dry_run,
 	       gxString &err, std::string &notes);
+
+// 12/27/2026: The steps of EPDBKmsAdd() for the GUI, which runs the key
+// server call on a worker thread and writes the block on its own thread.
+// EPDBKmsHasBlock() returns 1 if F has the block kms:<KEK>, 0 if not and
+// -1 with ERR set. EPDBKmsWrapBlock() only asks the key server (no file
+// access). EPDBKmsAddBlock() refuses a duplicate (EPDB_KMS_NOT_FOUND),
+// writes the block and seals the database.
+int EPDBKmsHasBlock(gxDatabase *f, const char *kek, gxString &err);
+int EPDBKmsWrapBlock(const MemoryBuffer &keyset, const FCKmsConfig &c, const char *kek, StaticDataBlock &block,
+		     gxString &err, std::string &notes);
+int EPDBKmsAddBlock(gxDatabase *f, const MemoryBuffer &keyset, const StaticDataBlock &block, gxString &err);
 
 // Opens the database through its KMS blocks (only kms:<kek> when kek is
 // not empty), each in turn until one opens it. The blob's context is
