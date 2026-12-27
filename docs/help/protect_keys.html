@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Protecting Keys (Windows, Linux and Cloud Servers) - Encrypted Password Database 2026.111 Help</title>
+<title>Protecting Keys (Windows, Linux and Cloud Servers) - Encrypted Password Database 2026.112 Help</title>
 <link rel="stylesheet" href="help.css">
 <script>if (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-bs-theme', 'dark');</script>
 </head><body><div class="help-wrap">
-<p class="help-top">Encrypted Password Database 2026.111 help, installed with the program</p>
+<p class="help-top">Encrypted Password Database 2026.112 help, installed with the program</p>
 <h1 class="help-title">Protecting Keys (Windows, Linux and Cloud Servers)</h1>
 <article class="dr2-doc">
 A database is only as safe as the secrets that open it: the master password, the key file, and each user's RSA private key and passphrase. This page gives the suggested ways to keep them on Windows and Linux desktops, and on servers in the cloud, where a key management service (KMS) or secret store holds them instead of a file on disk. See <a href="keys.html">Generating Keys</a> for making the keys.
@@ -48,6 +48,9 @@ ExecStart=/usr/bin/epdb_auth_tool --key=%d/epdb-key --non-interactive --get-fiel
 <li><b>Services and scheduled tasks:</b> run them as a dedicated account (a group managed service account in a domain), give only that account read access to the key file with icacls, and keep the key file off shared drives.</li>
 </ul>
 
+<h4>Your own key server: KMS blocks (2026.112)</h4>
+Since 2026.112 a database can have KMS blocks: the DataReel drkms key server keeps a key-encryption key, and the database keeps its master key wrapped by it in a block named <code>kms:&lt;kek&gt;</code>. A server or desktop then opens the database with <code>epdb_auth_tool --kms</code> (or Key server in the Unlock dialog) and its own client certificate, with no password on its disk. The password or key file always stays as the way in when no key server answers. See <a href="kms.html">KMS Blocks (Key Server)</a>.
+<br /><br />
 <h4>Cloud servers: a KMS or secret store instead of a file</h4>
 On a cloud server, keep the database's master password (or a key file) in the cloud provider's secret store, which encrypts it with a KMS key, and let the server read it with its own identity (an instance role or managed identity): no secret is written to the server's disk, image or user-data, every read is logged, and access is taken away by changing the role. The password goes straight into epdb_auth_tool with --password-fd=0 (standard input), on Linux and Windows.
 <br /><br />
