@@ -812,9 +812,19 @@ after a refused or timed-out connection, a TLS or pin failure, or status
 4 (sealed), 10 (internal error) or 11 (busy); any other refusal (policy,
 not enrolled, KEK not found or disabled, rate limit) stops at once and
 exits 2. Exit 8 means no node could answer. In FIPS mode the TLS
-connection uses only the OpenSSL FIPS provider. The GUI does not open
-or manage KMS blocks yet; it opens a database that has one with the
-password, key file, RSA key or smart card as before.
+connection uses only the OpenSSL FIPS provider.
+
+The GUI: the Unlock dialog has "Key server" (the client config, and the
+KMS block when the database has several; it remembers both for the
+file). Users > Add User adds a KMS block (KEK name and client config)
+only when the database was opened with its password or key file;
+Users > Remove User and Users > List Users show the KMS blocks with their
+KEK, KEK version and cluster. Tools > Command Builder writes --kms,
+--kms-config and --add-kms-user commands. The key server is asked on a
+worker thread: a quick answer shows nothing, a slow one a progress
+window with Cancel (each node gets the timeout of client.conf), and the
+errors give the epdb_auth_tool exit code. A refusal or no answer is not
+a failed open for self-destruct in the GUI either.
 
 Upgrade every computer that rekeys first: 2026.108 and 2026.111 --rekey
 drop a KMS block without asking (it is not in their rekey list). They
@@ -824,7 +834,8 @@ an RSA or smart card user. console/linux/run_kms_tests.sh tests all of
 this against a local drkms pair it starts itself.
 
 The drkms client is the bundled fcrypt's (fcrypt/src/fckms.cpp, the wire
-format in fcrypt/3plibs/drkms); only epdb_auth_tool links it.
+format in fcrypt/3plibs/drkms); epdb_auth_tool and the GUI link it
+(env/kms_objs.mak).
 
 AUTOMATION AND PRODUCTION USE
 -----------------------------
