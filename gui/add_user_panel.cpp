@@ -38,10 +38,11 @@ enum {
   ID_ADDUSER_METHOD = 761,
   ID_ADDUSER_RSA_BROWSE,
   ID_ADDUSER_CERT_BROWSE,
-  ID_ADDUSER_PQ_BROWSE // 11/18/2026
+  ID_ADDUSER_PQ_BROWSE, // 11/18/2026
+  ID_ADDUSER_KMS_CONFIG_BROWSE // 12/27/2026
 };
 
-enum { EPDB_ADDUSER_RSA = 0, EPDB_ADDUSER_CARD, EPDB_ADDUSER_CERT_FILE };
+enum { EPDB_ADDUSER_RSA = 0, EPDB_ADDUSER_CARD, EPDB_ADDUSER_CERT_FILE, EPDB_ADDUSER_KMS, EPDB_ADDUSER_COUNT };
 
 BEGIN_EVENT_TABLE(AdduserPanel, wxDialog)
   EVT_CLOSE(AdduserPanel::OnCloseWindow)
@@ -50,6 +51,7 @@ BEGIN_EVENT_TABLE(AdduserPanel, wxDialog)
   EVT_RADIOBOX(ID_ADDUSER_METHOD, AdduserPanel::OnMethod)
   EVT_BUTTON(ID_ADDUSER_RSA_BROWSE, AdduserPanel::OnRSAKeyFileBrowse)
   EVT_BUTTON(ID_ADDUSER_PQ_BROWSE, AdduserPanel::OnPQKeyFileBrowse)
+  EVT_BUTTON(ID_ADDUSER_KMS_CONFIG_BROWSE, AdduserPanel::OnKmsConfigBrowse)
 #ifdef __ENABLE_SMART_CARD__
   EVT_BUTTON(ID_ADDUSER_CERT_BROWSE, AdduserPanel::OnCertFileBrowse)
 #endif
@@ -62,6 +64,7 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
   is_ok = 0;
   method = EPDB_ADDUSER_RSA;
   use_rsa_key = 0;
+  use_kms = 0;
   memset(public_key, 0, sizeof(public_key));
 #ifdef __ENABLE_SMART_CARD__
   use_cert_file = 0;
@@ -74,7 +77,8 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
   wxBoxSizer *head = new wxBoxSizer(wxHORIZONTAL);
   head->Add(new wxStaticBitmap(this, wxID_ANY, EPDBIcon("users", 32)), 0, wxRIGHT, FromDIP(10));
   head->Add(EPDBNote(this, "The user can then open this database with their own private RSA key or smart card. "
-		     "Only the public key is read, no PIN is needed.", 420), 1, wxALIGN_CENTER_VERTICAL);
+		     "Only the public key is read, no PIN is needed. A KMS block lets a drkms key server "
+		     "open it.", 420), 1, wxALIGN_CENTER_VERTICAL);
   top->Add(head, 0, wxEXPAND | wxALL, pad);
 
   wxBoxSizer *ur = new wxBoxSizer(wxHORIZONTAL);
@@ -82,19 +86,24 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
   username_input = new wxTextCtrl(this, wxID_ANY, "");
   ur->Add(username_input, 1, wxALIGN_CENTER_VERTICAL);
   top->Add(ur, 0, wxEXPAND | wxLEFT | wxRIGHT, pad);
+  user_row = ur;
 
-  wxString methods[3] = { "RSA public key", "Smart card in the reader", "Exported smart card cert" };
+  // 12/27/2026: And the KMS block; without smart cards only the RSA key
+  // and the KMS block
+  wxArrayString methods;
+  methods.Add("RSA public key");
 #ifdef __ENABLE_SMART_CARD__
-  int n = 3;
-#else
-  int n = 1;
+  methods.Add("Smart card in the reader");
+  methods.Add("Exported smart card cert");
 #endif
+  methods.Add("KMS block (key server)");
+  int n = (int)methods.GetCount();
   method_box = new wxRadioBox(this, ID_ADDUSER_METHOD, "Add with", wxDefaultPosition, wxDefaultSize,
-			      n, methods, n, wxRA_SPECIFY_COLS);
+			      methods, 2, wxRA_SPECIFY_COLS);
   top->Add(method_box, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
 
   wxButton *b;
-  for(int i = 0; i < 3; i++) pages[i] = 0;
+  for(int i = 0; i < EPDB_ADDUSER_COUNT; i++) pages[i] = 0;
   pages[EPDB_ADDUSER_RSA] = new wxPanel(this);
   wxBoxSizer *ps = new wxBoxSizer(wxVERTICAL);
   ps->Add(new wxStaticText(pages[0], wxID_ANY, "Public key file (PEM)"), 0, wxBOTTOM, FromDIP(3));
@@ -112,7 +121,28 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
   ps->Add(EPDBFileRow(pages[2], sc_cert_input, b, ID_ADDUSER_CERT_BROWSE), 0, wxEXPAND);
   pages[2]->SetSizer(ps);
 #endif
-  for(int i = 0; i < 3; i++) {
+  // 12/27/2026: KMS block page. The key server wraps the master key for
+  // the KEK; the block is named kms:<kek>.
+  pages[EPDB_ADDUSER_KMS] = new wxPanel(this);
+  {
+    wxPanel *kp = pages[EPDB_ADDUSER_KMS];
+    wxFlexGridSizer *kg = new wxFlexGridSizer(2, FromDIP(6), FromDIP(8));
+    kg->AddGrowableCol(1, 1);
+    kg->Add(new wxStaticText(kp, wxID_ANY, "KEK name"), 0, wxALIGN_CENTER_VERTICAL);
+    kms_kek_input = new wxTextCtrl(kp, wxID_ANY, "");
+    kms_kek_input->SetHint("prod/app");
+    kms_kek_input->SetToolTip("The drkms KEK: 1 to 128 of a-z 0-9 / _ . -");
+    kg->Add(kms_kek_input, 1, wxEXPAND);
+    kg->Add(new wxStaticText(kp, wxID_ANY, "Client config"), 0, wxALIGN_CENTER_VERTICAL);
+    kg->Add(EPDBFileRow(kp, kms_config_input, b, ID_ADDUSER_KMS_CONFIG_BROWSE, EPDBGuiKmsDefaultConfig()), 1, wxEXPAND);
+    ps = new wxBoxSizer(wxVERTICAL);
+    ps->Add(kg, 0, wxEXPAND);
+    ps->Add(EPDBNote(kp, "A KMS block is added only when the database was opened with its password or key file: "
+		     "they stay the way in when no key server node answers. The key server must allow this "
+		     "computer's client certificate to wrap for the KEK.", 460), 0, wxTOP, FromDIP(6));
+    kp->SetSizer(ps);
+  }
+  for(int i = 0; i < EPDB_ADDUSER_COUNT; i++) {
     if(!pages[i]) continue;
     top->Add(pages[i], 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
     pages[i]->Hide();
@@ -126,6 +156,7 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
 		     "to open the database. Make the key with epdb_auth_tool --generate-pq-key or fcrypt --generate-pq-key.", 460),
 	    0, wxTOP, FromDIP(4));
     top->Add(qs, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
+    pq_row = qs;
   }
   message = new wxStaticText(this, wxID_ANY, "");
   message->SetForegroundColour(EPDBWarningColour());
@@ -139,7 +170,25 @@ AdduserPanel::AdduserPanel(wxWindow *parent)
   top->Add(btns, 0, wxEXPAND | wxALL, pad);
   SetEscapeId(wxID_CANCEL);
   SetSizer(top);
+  (void)n;
   SelectMethod(EPDB_ADDUSER_RSA);
+}
+
+int AdduserPanel::MethodFromRadio(int sel) const
+// 12/27/2026: Without smart cards the KMS block is the second item
+{
+#ifndef __ENABLE_SMART_CARD__
+  if(sel == 1) return EPDB_ADDUSER_KMS;
+#endif
+  return sel;
+}
+
+int AdduserPanel::RadioFromMethod(int m) const
+{
+#ifndef __ENABLE_SMART_CARD__
+  if(m == EPDB_ADDUSER_KMS) return 1;
+#endif
+  return m;
 }
 
 AdduserPanel::~AdduserPanel()
@@ -150,8 +199,12 @@ AdduserPanel::~AdduserPanel()
 void AdduserPanel::SelectMethod(int m)
 {
   method = m;
-  method_box->SetSelection(m);
-  for(int i = 0; i < 3; i++) if(pages[i]) pages[i]->Show(i == m);
+  method_box->SetSelection(RadioFromMethod(m));
+  for(int i = 0; i < EPDB_ADDUSER_COUNT; i++) if(pages[i]) pages[i]->Show(i == m);
+  // 12/27/2026: A KMS block has no username of its own (kms:<kek>) and
+  // no ML-KEM key
+  GetSizer()->Show(user_row, m != EPDB_ADDUSER_KMS, true);
+  GetSizer()->Show(pq_row, m != EPDB_ADDUSER_KMS, true);
 #ifdef __ENABLE_SMART_CARD__
   if(m == EPDB_ADDUSER_CARD) {
     sc_picker->Rescan(0);
@@ -172,7 +225,7 @@ void AdduserPanel::SelectMethod(int m)
 void AdduserPanel::OnMethod(wxCommandEvent &WXUNUSED(event))
 {
   message->SetLabel("");
-  SelectMethod(method_box->GetSelection());
+  SelectMethod(MethodFromRadio(method_box->GetSelection()));
 }
 
 void AdduserPanel::ShowPanel()
@@ -181,12 +234,14 @@ void AdduserPanel::ShowPanel()
   message->SetLabel("");
   username_input->Clear();
   rsa_key_input->Clear();
+  kms_kek_input->Clear();
 #ifdef __ENABLE_SMART_CARD__
   sc_cert_input->Clear();
 #endif
   SelectMethod(method);
   CentreOnParent();
-  username_input->SetFocus();
+  if(method == EPDB_ADDUSER_KMS) kms_kek_input->SetFocus();
+  else username_input->SetFocus();
   ShowModal();
 #ifdef __ENABLE_SMART_CARD__
   sc_picker->StopPolling();
@@ -207,6 +262,15 @@ void AdduserPanel::OnPQKeyFileBrowse(wxCommandEvent &WXUNUSED(event))
   if(dialog.ShowModal() == wxID_OK) pq_public_input->SetValue(dialog.GetPath());
 }
 
+void AdduserPanel::OnKmsConfigBrowse(wxCommandEvent &WXUNUSED(event))
+// 12/27/2026: The drkms client.conf
+{
+  wxString dir = wxFileName(EPDBExpandPath(kms_config_input->GetValue())).GetPath();
+  wxFileDialog dialog(this, "drkms client config", dir, "",
+		      "Config files (*.conf)|*.conf|All files|*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+  if(dialog.ShowModal() == wxID_OK) kms_config_input->SetValue(dialog.GetPath());
+}
+
 #ifdef __ENABLE_SMART_CARD__
 void AdduserPanel::OnCertFileBrowse(wxCommandEvent &WXUNUSED(event))
 {
@@ -220,6 +284,7 @@ void AdduserPanel::OnCertFileBrowse(wxCommandEvent &WXUNUSED(event))
 int AdduserPanel::TestInput()
 {
   use_rsa_key = 0;
+  use_kms = 0;
 #ifdef __ENABLE_SMART_CARD__
   use_smartcard = 0;
   use_cert_file = 0;
@@ -227,6 +292,29 @@ int AdduserPanel::TestInput()
   gxString sbuf;
   int rv;
   message->SetLabel("");
+  if(method == EPDB_ADDUSER_KMS) {
+    // 12/27/2026: The same refusals as epdb_auth_tool --add-kms-user
+    wxString kek = kms_kek_input->GetValue();
+    kek.Trim().Trim(false);
+    if(kek.IsEmpty() || !FC_kms_valid_kek(kek.utf8_str())) {
+      message->SetLabel("Enter the KEK name: 1 to 128 of a-z 0-9 / _ . -");
+      return 0;
+    }
+    if(gui_last_auth.auth != "password" && gui_last_auth.auth != "key-file") {
+      ProgramError->Message("A KMS block is added only by someone who can open the database without the key "
+			    "server: open the database with its password or key file, then add the KMS block.");
+      return 0;
+    }
+    wxString cerr;
+    if(EPDBGuiKmsLoadConfig(kms_config_input->GetValue(), kms_config, cerr) != 0) {
+      ProgramError->Message((const char *)cerr.utf8_str());
+      return 0;
+    }
+    kms_kek = (const char *)kek.utf8_str();
+    use_kms = 1;
+    is_ok = 1;
+    return 1;
+  }
   wxString user = username_input->GetValue();
   user.Trim().Trim(false);
   if(user.IsEmpty()) {

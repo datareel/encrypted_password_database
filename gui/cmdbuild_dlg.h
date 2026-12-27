@@ -71,6 +71,7 @@ private:
   void ShowRows();
   void Rebuild();
   void Collect(EPDBCmdOptions &o);
+  int AuthFromChoice(int sel) const; // 12/27/2026
   wxString ToolPath() const;
   void OnChange(wxCommandEvent &event);
   void OnCopy(wxCommandEvent &event);
@@ -119,6 +120,8 @@ private:
   wxTextCtrl *user_key;
   wxCheckBox *user_from_card;
   wxChoice *remove_type;
+  wxTextCtrl *kms_kek;    // 12/27/2026
+  wxTextCtrl *kms_config;
   wxTextCtrl *rekey_file;
   wxCheckBox *non_interactive;
   wxCheckBox *json;

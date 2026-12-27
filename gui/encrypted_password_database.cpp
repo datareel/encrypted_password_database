@@ -1051,6 +1051,7 @@ void BtreeKeySearch(INFOHOGKEY &key, int item, POD *pod,
 #include "epdb_recent.cpp"
 #include "epdb_cmdbuild.cpp"
 #include "sc_picker.cpp"
+#include "kms_gui.cpp" // 12/27/2026
 #include "unlock_dlg.cpp"
 #include "details_pane.cpp"
 #include "misc_dlg.cpp"

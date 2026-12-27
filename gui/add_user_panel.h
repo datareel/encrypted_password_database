@@ -52,6 +52,7 @@ public: // Event handlers
   void OnMethod(wxCommandEvent &event);
   void OnRSAKeyFileBrowse(wxCommandEvent &event);
   void OnPQKeyFileBrowse(wxCommandEvent &event); // 11/18/2026
+  void OnKmsConfigBrowse(wxCommandEvent &event); // 12/27/2026
 #ifdef __ENABLE_SMART_CARD__
   void OnCertFileBrowse(wxCommandEvent &event);
 #endif // __ENABLE_SMART_CARD__
@@ -61,17 +62,23 @@ public: // Member functions
   int TestInput();
   int IsOK() { return is_ok == 1; }
   void SelectMethod(int m);
+  int MethodFromRadio(int sel) const; // 12/27/2026
+  int RadioFromMethod(int m) const;
 
 public: // Control objects
   wxRadioBox *method_box;
   wxTextCtrl *username_input;
-  wxPanel *pages[3];
+  wxPanel *pages[4]; // 12/27/2026: And the KMS block page
   wxTextCtrl *rsa_key_input;
   wxTextCtrl *pq_public_input; // 11/18/2026: Quantum-resistant users
 #ifdef __ENABLE_SMART_CARD__
   SmartCardPicker *sc_picker;
   wxTextCtrl *sc_cert_input;
 #endif // __ENABLE_SMART_CARD__
+  wxTextCtrl *kms_kek_input;    // 12/27/2026: KMS (drkms key server) block
+  wxTextCtrl *kms_config_input;
+  wxSizer *user_row;
+  wxSizer *pq_row;
   wxStaticText *message;
 
 private: // Data members
@@ -80,6 +87,9 @@ private: // Data members
 
 public:
   int use_rsa_key;
+  int use_kms;           // 12/27/2026: Add the KMS block kms:<kms_kek>
+  std::string kms_kek;
+  FCKmsConfig kms_config;
   gxString pq_public_file; // 11/18/2026: ML-KEM-1024 public key, makes a quantum-resistant user
   gxString rsa_key_username;
   char public_key[RSA_max_keybuf_len];

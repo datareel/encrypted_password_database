@@ -310,6 +310,50 @@ static void CommandTests()
   Check("check-version needs no password", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
 	!Contains(r.command, "--password"), r.command);
 
+  // 12/27/2026: KMS (drkms key server) blocks
+  o.database = "/db.ehd";
+  o.operation = EPDB_OP_DB_INFO;
+  o.auth = EPDB_AUTH_KMS;
+  o.kms_kek = "";
+  o.kms_config = "";
+  Check("--kms with no KEK and the default config", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
+	Contains(r.command, " --kms --db-info") && !Contains(r.command, "--password") &&
+	!Contains(r.command, "--kms-config"), r.command + err);
+  o.kms_kek = "prod/app";
+  o.kms_config = "/etc/drkms/my client.conf";
+  Check("--kms=<kek> --kms-config", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
+	Contains(r.command, "--kms=prod/app '--kms-config=/etc/drkms/my client.conf' --db-info"), r.command + err);
+  o.operation = EPDB_OP_ADD_KMS_USER;
+  Check("add KMS block refused when opened through the key server", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) != 0);
+  o.auth = EPDB_AUTH_RSA_KEY;
+  o.rsa_key_file = "/k.pem";
+  Check("add KMS block refused with an RSA key", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) != 0);
+  o.auth = EPDB_AUTH_PASSWORD;
+  o.password.source = EPDB_SECRET_FILE;
+  o.password.file = "/home/me/pw.txt";
+  o.kms_config = "";
+  o.dry_run = 1;
+  Check("add KMS block with the password file", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
+	Contains(r.command, "--password-file=/home/me/pw.txt --add-kms-user=prod/app") &&
+	Contains(r.command, "--dry-run"), r.command + err);
+  o.kms_kek = "";
+  Check("add KMS block needs a KEK", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) != 0);
+  o.dry_run = 0;
+  o.operation = EPDB_OP_REMOVE_USER;
+  o.user_name = "kms:prod/app";
+  o.remove_user_type = "kms";
+  Check("remove a KMS block", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
+	Contains(r.command, "--remove-user=kms:prod/app --remove-user-type=kms"), r.command + err);
+  o.operation = EPDB_OP_REKEY;
+  o.rekey_file = "/rk.txt";
+  o.kms_config = "/etc/drkms/client.conf";
+  Check("rekey passes --kms-config for kept KMS blocks", EPDBBuildCommand(o, EPDB_SHELL_BASH, r, err) == 0 &&
+	Contains(r.command, "--kms-config=/etc/drkms/client.conf") && Contains(r.input_sample, "kms:prod/app=yes"),
+	r.command + err);
+  Check("exit code 8 is listed", Contains(EPDBCmdExitCodes(), "8  No KMS"));
+  o = EPDBCmdOptions();
+  o.database = "/db.ehd";
+
   for(int op = 0; op < EPDB_OP_COUNT; op++) {
     EPDBCmdOptions a;
     a.database = "/db.ehd";
@@ -323,6 +367,7 @@ static void CommandTests()
     a.user_name = "u";
     a.user_key_file = "/u.pem";
     a.rekey_file = "/rk.txt";
+    a.kms_kek = "prod/app"; // 12/27/2026
     std::string script;
     int ok = (EPDBBuildCommand(a, EPDB_SHELL_BASH, r, err) == 0);
     if(ok) script = EPDBCommandScript(r, EPDB_SHELL_BASH);

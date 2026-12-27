@@ -308,11 +308,11 @@ MainFrame::MainFrame(wxWindow *parent,
 
   wxMenu *users_menu = new wxMenu;
 #ifdef __ENABLE_SMART_CARD__
-  MenuItem(users_menu, WXAPPFW_USERS_ADD, "&Add User...", "Add user access with a public RSA key or a smart card cert", "users");
+  MenuItem(users_menu, WXAPPFW_USERS_ADD, "&Add User...", "Add user access with a public RSA key or a smart card cert, or a KMS block", "users");
 #else
-  MenuItem(users_menu, WXAPPFW_USERS_ADD, "&Add User...", "Add user access with a public RSA key", "users");
+  MenuItem(users_menu, WXAPPFW_USERS_ADD, "&Add User...", "Add user access with a public RSA key, or a KMS block", "users");
 #endif // __ENABLE_SMART_CARD__
-  users_menu->Append(WXAPPFW_USERS_REMOVE, "&Remove User...", "Remove the access of a user");
+  users_menu->Append(WXAPPFW_USERS_REMOVE, "&Remove User...", "Remove the access of a user, or a KMS block");
   users_menu->Append(WXAPPFW_USERS_LIST, "&List Users", "Display the users with access");
 
   // 10/27/2026: Security menu
@@ -769,10 +769,64 @@ void MainFrame::OnAddUsers(wxCommandEvent& event)
       GUILog(child_frame, "add-user", gxString(), 1, add_user_panel->smartcard_username.c_str());
     }
 #endif // __ENABLE_SMART_CARD__
-    
+    if(add_user_panel->use_kms) AddKmsBlock(child_frame); // 12/27/2026
   }
   
   return;
+}
+
+void MainFrame::AddKmsBlock(CryptDBDocument *child_frame)
+// 12/27/2026: Adds the KMS block kms:<kek>, as epdb_auth_tool
+// --add-kms-user. The key server wraps the master key on a worker thread
+// (kms_gui.h); the block is then written in one crash-safe save and the
+// database sealed. The password or key file still opens the database.
+{
+  gxString sbuf, err;
+  gxString name;
+  name << "kms:" << add_user_panel->kms_kek.c_str();
+  gxDatabase *f = child_frame->DBParms()->pod->OpenDataFile();
+  if(!EPDBIsKeyset(child_frame->DBParms()->crypt_key)) {
+    sbuf << clear << "A KMS block needs a v2 database. Upgrade it first with File > Upgrade Database Format.";
+    ProgramError->Message(sbuf.c_str());
+    return;
+  }
+  // The duplicate is refused before the key server is asked
+  int has = EPDBKmsHasBlock(f, add_user_panel->kms_kek.c_str(), err);
+  if(has != 0) {
+    if(has > 0) sbuf << clear << "The database already has the KMS block " << name
+		     << " (epdb_auth_tool exit code 3). Remove it first.";
+    else sbuf << clear << "ERROR: " << err;
+    ProgramError->Message(sbuf.c_str());
+    return;
+  }
+  StaticDataBlock block;
+  std::string notes;
+  int rv = EPDBGuiKmsWrap(this, add_user_panel->kms_config, add_user_panel->kms_kek,
+			  child_frame->DBParms()->crypt_key, block, err, notes);
+  if(rv != FC_KMS_OK) {
+    if(rv != -1) GUILog(child_frame, "add-user", gxString(), 0, name.c_str());
+    sbuf << clear << "Cannot add the KMS block " << name << ".\n\n"
+	 << (const char *)EPDBGuiKmsErrorText(rv, err, 0).utf8_str();
+    ProgramError->Message(sbuf.c_str());
+    return;
+  }
+  if(!GUIConfirmClearUndo(child_frame, "Adding a KMS block")) return;
+  {
+    EPDBSave save(f); // Crash-safe save, see epdb_journal.h
+    rv = EPDBKmsAddBlock(f, child_frame->DBParms()->crypt_key, block, err);
+  }
+  f->Flush();
+  if(rv != FC_KMS_OK) {
+    sbuf << clear << "ERROR: Cannot add the KMS block " << name << "\n" << err;
+    ProgramError->Message(sbuf.c_str());
+    GUILog(child_frame, "add-user", gxString(), 0, name.c_str());
+    return;
+  }
+  child_frame->DBParms()->v2_dirty = 0; // Sealed by EPDBKmsAddBlock()
+  GUILog(child_frame, "add-user", gxString(), 1, name.c_str());
+  sbuf << clear << "Added the KMS block " << name << ". The database also opens through the key server "
+       << "(Unlock with Key server, or epdb_auth_tool --kms); the password or key file still opens it.";
+  ProgramError->Message(sbuf.c_str());
 }
 
 void MainFrame::OnRemoveUsers(wxCommandEvent& event)
@@ -813,13 +867,22 @@ void MainFrame::OnRemoveUsers(wxCommandEvent& event)
   // 10/27/2026: Pick the user from the list of the database's users
   wxArrayString choices;
   std::vector<gxString> names;
+  std::vector<int> is_kms; // 12/27/2026: KMS blocks, never users
   for(list_ptr = db_auth.static_block_list.GetHead(); list_ptr; list_ptr = list_ptr->next) {
+    if(EPDBBlockIsKMS(list_ptr->data.block_header.block_type)) {
+      names.push_back(list_ptr->data.username);
+      is_kms.push_back(1);
+      choices.Add(wxString::FromUTF8(list_ptr->data.username.c_str()) + "  (KMS block)" +
+		  EPDBGuiKmsBlockDetail(list_ptr->data));
+      continue;
+    }
     int t = EPDBBlockBaseType(list_ptr->data.block_header.block_type); // 11/18/2026: Or hybrid
     if(t != 1 && t != 2) continue;
     int seen = 0;
     for(size_t k = 0; k < names.size(); k++) if(names[k] == list_ptr->data.username) seen = 1;
     if(seen) continue;
     names.push_back(list_ptr->data.username);
+    is_kms.push_back(0);
     wxString kinds;
     for(gxListNode<StaticDataBlock> *q = db_auth.static_block_list.GetHead(); q; q = q->next) {
       if(!(q->data.username == list_ptr->data.username)) continue;
@@ -830,7 +893,7 @@ void MainFrame::OnRemoveUsers(wxCommandEvent& event)
     choices.Add(wxString::FromUTF8(list_ptr->data.username.c_str()) + "  (" + kinds + ")");
   }
   if(choices.IsEmpty()) {
-    ProgramError->Message("No authorized RSA or smartcard users found in encrypted DB file");
+    ProgramError->Message("No authorized RSA or smartcard users or KMS blocks found in encrypted DB file");
     return;
   }
   wxSingleChoiceDialog dialog(this, "Choose the user whose access is removed. A backup copy of the database is kept.",
@@ -838,6 +901,25 @@ void MainFrame::OnRemoveUsers(wxCommandEvent& event)
   dialog.SetIcons(EPDBAppIcons());
   if(dialog.ShowModal() != wxID_OK || dialog.GetSelection() < 0) return;
   gxString username = names[dialog.GetSelection()];
+  if(is_kms[dialog.GetSelection()]) { // 12/27/2026: --remove-user=kms:<kek>
+    if(!GUIConfirmClearUndo(child_frame, "Removing a KMS block")) return;
+    gxString err;
+    if(EPDBRemoveUserInPlace(child_frame->DBParms()->pod->OpenDataFile(), child_frame->DBParms()->crypt_key,
+			     DB_AUTH_BLOCK_TYPE_KMS, username, err) != 0) {
+      sbuf << clear << "ERROR: The KMS block " << username << " was not removed\n" << err;
+      ProgramError->Message(sbuf.c_str());
+      GUILog(child_frame, "remove-user", gxString(), 0, username.c_str());
+      return;
+    }
+    child_frame->DBParms()->v2_dirty = 0; // Sealed by EPDBRemoveUserInPlace()
+    GUILog(child_frame, "remove-user", gxString(), 1, username.c_str());
+    sbuf << clear << "The KMS block " << username << " was removed.\n\n"
+	 << "Removing a KMS block does not revoke a database key already unwrapped, or copies of the "
+	 << "database made before. To give the database a new master key run:\n"
+	 << "epdb_auth_tool --rekey " << child_frame->DBParms()->data_file;
+    ProgramError->Message(sbuf.c_str());
+    return;
+  }
   int count = 0, found = 0;
   for(list_ptr = db_auth.static_block_list.GetHead(); list_ptr; list_ptr = list_ptr->next) {
     if(!EPDBBlockBaseType(list_ptr->data.block_header.block_type)) continue; // 11/18/2026: Or hybrid
@@ -1158,7 +1240,10 @@ void MainFrame::OnListUsers(wxCommandEvent& event)
     gxString access_type = "Unknown";
     while(list_ptr) {
       access_type = EPDBBlockTypeName(list_ptr->data.block_header.block_type); // 11/18/2026
-      *(frame->statusWin) << "Username: " << list_ptr->data.username.c_str() << " Access: " << access_type.c_str() << "\n";
+      *(frame->statusWin) << "Username: " << list_ptr->data.username.c_str() << " Access: " << access_type.c_str();
+      // 12/27/2026: The KEK, its version and the cluster of a KMS block
+      if(EPDBBlockIsKMS(list_ptr->data.block_header.block_type)) *(frame->statusWin) << EPDBGuiKmsBlockDetail(list_ptr->data);
+      *(frame->statusWin) << "\n";
       list_ptr = list_ptr->next;
     }
   }

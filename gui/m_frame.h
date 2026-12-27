@@ -138,6 +138,7 @@ public: // Event handlers
 
   // User menu
   void OnAddUsers(wxCommandEvent& event);
+  void AddKmsBlock(CryptDBDocument *child_frame); // 12/27/2026
   void OnRemoveUsers(wxCommandEvent& event);
   void OnListUsers(wxCommandEvent& event);
 

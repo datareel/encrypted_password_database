@@ -43,7 +43,7 @@ enum {
   CMDB_ALWAYS = 0, CMDB_DB, CMDB_AUTH, CMDB_PW, CMDB_KEY, CMDB_RSA, CMDB_RSA_PASS, CMDB_SC, CMDB_SC_CARD,
   CMDB_RECORD, CMDB_FIELD, CMDB_RECINPUT, CMDB_RECFILE, CMDB_EXPORT, CMDB_IMPORT, CMDB_MERGE,
   CMDB_MERGE_PW, CMDB_MERGE_KEY, CMDB_NEWPW, CMDB_GEN, CMDB_USER, CMDB_USERKEY, CMDB_FROMCARD,
-  CMDB_REMOVE, CMDB_REKEY, CMDB_DRYRUN
+  CMDB_REMOVE, CMDB_REKEY, CMDB_DRYRUN, CMDB_KMS, CMDB_KMS_CONFIG
 };
 
 static const char *cmdb_fields[NumDataMembers] = {
@@ -190,6 +190,7 @@ CommandBuilderDialog::CommandBuilderDialog(wxWindow *parent, CryptDBDocument *do
 #ifdef __ENABLE_SMART_CARD__
   auth->Append("Smart card");
 #endif
+  auth->Append("Key server (KMS block)"); // 12/27/2026
   auth->SetSelection(0);
   AddRow("Unlock with", auth, CMDB_AUTH);
   password = new SecretSourcePanel(opts, "database password");
@@ -213,6 +214,15 @@ CommandBuilderDialog::CommandBuilderDialog(wxWindow *parent, CryptDBDocument *do
   AddRow("PKCS#11 module", sc_provider, CMDB_SC_CARD);
   sc_pin = new SecretSourcePanel(opts, "smart card PIN");
   AddRow("PIN", sc_pin, CMDB_SC);
+  // 12/27/2026: KMS (drkms key server) blocks
+  kms_kek = new wxTextCtrl(opts, wxID_ANY, "");
+  kms_kek->SetHint("prod/app");
+  kms_kek->SetToolTip("The drkms KEK of the KMS block. To open: empty tries each KMS block.");
+  AddRow("KEK name", kms_kek, CMDB_KMS);
+  kms_config = new wxTextCtrl(opts, wxID_ANY, "");
+  kms_config->SetHint(EPDBGuiKmsDefaultConfig());
+  kms_config->SetToolTip("The drkms client.conf, empty for the default");
+  AddRow("Client config", kms_config, CMDB_KMS_CONFIG);
 
   record = new wxTextCtrl(opts, wxID_ANY, "");
   AddRow("Record title", record, CMDB_RECORD);
@@ -270,6 +280,7 @@ CommandBuilderDialog::CommandBuilderDialog(wxWindow *parent, CryptDBDocument *do
   remove_type->Append("Any");
   remove_type->Append("rsa");
   remove_type->Append("smartcard");
+  remove_type->Append("kms"); // 12/27/2026
   remove_type->SetSelection(0);
   AddRow("Access to remove", remove_type, CMDB_REMOVE);
   AddRow("Rekey input file", FileRow(rekey_file, "", 0), CMDB_REKEY);
@@ -393,10 +404,16 @@ void CommandBuilderDialog::Prefill(CryptDBDocument *doc, int prefill_record)
     sc_user->ChangeValue(wxString::FromUTF8(gui_last_auth.slot.c_str()));
   }
 #endif
+  else if(gui_last_auth.auth == "kms") { // 12/27/2026
+    auth->SetSelection(auth->GetCount() - 1);
+    std::string k;
+    if(FC_kms_kek_from_slot_name(gui_last_auth.slot.c_str(), k)) kms_kek->ChangeValue(wxString::FromUTF8(k.c_str()));
+  }
   EPDBRecentFile r;
   if(EPDBRecentFind(database->GetValue(), r)) {
     if(r.method == "key-file") key_file->ChangeValue(r.key_file);
     if(r.method == "rsa-key") rsa_key->ChangeValue(r.key_file);
+    if(r.method == "kms" && r.key_file != EPDBGuiKmsDefaultConfig()) kms_config->ChangeValue(r.key_file); // 12/27/2026
   }
   if(prefill_record) {
     int row = doc->CurrentRecordRow();
@@ -411,7 +428,7 @@ void CommandBuilderDialog::Prefill(CryptDBDocument *doc, int prefill_record)
 void CommandBuilderDialog::ShowRows()
 {
   int op = operation->GetSelection();
-  int a = auth->GetSelection();
+  int a = AuthFromChoice(auth->GetSelection());
   int needs_auth = EPDBCmdNeedsAuth(op);
   int recinput = (op == EPDB_OP_ADD_RECORD || op == EPDB_OP_UPDATE_RECORD || op == EPDB_OP_IMPORT);
   for(size_t i = 0; i < row_groups.size(); i++) {
@@ -442,6 +459,9 @@ void CommandBuilderDialog::ShowRows()
       case CMDB_FROMCARD: show = (op == EPDB_OP_ADD_SMARTCARD_USER); break;
       case CMDB_REMOVE: show = (op == EPDB_OP_REMOVE_USER); break;
       case CMDB_REKEY: show = (op == EPDB_OP_REKEY); break;
+      case CMDB_KMS: show = (needs_auth && a == EPDB_AUTH_KMS) || op == EPDB_OP_ADD_KMS_USER; break;
+      case CMDB_KMS_CONFIG: show = (needs_auth && a == EPDB_AUTH_KMS) || op == EPDB_OP_ADD_KMS_USER ||
+			      op == EPDB_OP_REKEY; break;
     }
     row_labels[i]->Show(show != 0);
     row_ctrls[i]->Show(show != 0);
@@ -451,13 +471,21 @@ void CommandBuilderDialog::ShowRows()
   opts->FitInside();
 }
 
+int CommandBuilderDialog::AuthFromChoice(int sel) const
+// 12/27/2026: The key server is the last item, after the smart card when
+// it is built in
+{
+  if(sel == (int)auth->GetCount() - 1) return EPDB_AUTH_KMS;
+  return sel;
+}
+
 void CommandBuilderDialog::Collect(EPDBCmdOptions &o)
 {
   o = EPDBCmdOptions();
   o.tool = (const char *)tool->GetValue().utf8_str();
   o.database = (const char *)database->GetValue().utf8_str();
   o.operation = operation->GetSelection();
-  o.auth = auth->GetSelection();
+  o.auth = AuthFromChoice(auth->GetSelection());
   password->Get(o.password);
   o.key_file = (const char *)key_file->GetValue().utf8_str();
   o.rsa_key_file = (const char *)rsa_key->GetValue().utf8_str();
@@ -469,6 +497,8 @@ void CommandBuilderDialog::Collect(EPDBCmdOptions &o)
   o.sc_slot = (const char *)sc_slot->GetValue().utf8_str();
   o.sc_provider = (const char *)sc_provider->GetValue().utf8_str();
   sc_pin->Get(o.sc_pin);
+  o.kms_kek = (const char *)kms_kek->GetValue().Strip(wxString::both).utf8_str(); // 12/27/2026
+  o.kms_config = (const char *)kms_config->GetValue().utf8_str();
   o.record_name = (const char *)record->GetValue().utf8_str();
   o.field_name = cmdb_fields[field->GetSelection() < 0 ? 2 : field->GetSelection()];
   o.record_from_file = (record_source->GetSelection() == 0);

@@ -62,6 +62,7 @@ enum EPDBCmdOperation {
   EPDB_OP_GENERATE_PASSWORD,
   EPDB_OP_ADD_RSA_USER,
   EPDB_OP_ADD_SMARTCARD_USER,
+  EPDB_OP_ADD_KMS_USER,  // 12/27/2026: --add-kms-user=<kek>
   EPDB_OP_REMOVE_USER,
   EPDB_OP_LIST_USERS,
   EPDB_OP_REKEY,
@@ -75,7 +76,8 @@ enum EPDBCmdAuth {
   EPDB_AUTH_PASSWORD = 0,
   EPDB_AUTH_KEY_FILE,
   EPDB_AUTH_RSA_KEY,
-  EPDB_AUTH_SMART_CARD
+  EPDB_AUTH_SMART_CARD,
+  EPDB_AUTH_KMS          // 12/27/2026: --kms, the key server opens the database
 };
 
 // Where a secret (password, PIN, passphrase) comes from. It is never
@@ -116,6 +118,8 @@ struct EPDBCmdOptions
   std::string sc_slot;
   std::string sc_provider;
   EPDBCmdSecret sc_pin;
+  std::string kms_kek;        // 12/27/2026: EPDB_AUTH_KMS (empty: any KMS block) and add KMS block
+  std::string kms_config;     // client.conf, empty for the default
 
   // Operation values
   std::string record_name;    // add, update, delete, show and get-field
@@ -136,7 +140,7 @@ struct EPDBCmdOptions
   std::string user_name;      // add and remove user
   std::string user_key_file;  // add RSA user: public key, add card user: cert file
   int user_from_card;         // add card user: read the cert from the card
-  std::string remove_user_type; // rsa, smartcard or empty
+  std::string remove_user_type; // rsa, smartcard, kms or empty
   std::string rekey_file;     // rekey input file, empty for stdin
 
   // Global options

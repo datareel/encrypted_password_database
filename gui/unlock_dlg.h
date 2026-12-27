@@ -42,7 +42,9 @@ enum EPDBUnlockMethod {
   EPDB_UNLOCK_PASSWORD = 0,
   EPDB_UNLOCK_KEY_FILE,
   EPDB_UNLOCK_RSA_KEY,
-  EPDB_UNLOCK_SMART_CARD
+  EPDB_UNLOCK_SMART_CARD,
+  EPDB_UNLOCK_KMS, // 12/27/2026: KMS (drkms key server) block
+  EPDB_UNLOCK_COUNT
 };
 
 class PasswordEntry;
@@ -71,6 +73,7 @@ private: // Event handlers
   void OnBrowseRSAKey(wxCommandEvent &event);
   void OnBrowseModule(wxCommandEvent &event);
   void OnBrowsePQKey(wxCommandEvent &event); // 11/18/2026
+  void OnBrowseKmsConfig(wxCommandEvent &event); // 12/27/2026
   void OnMethod(wxCommandEvent &event);
   void OnFileChanged(wxCommandEvent &event);
   void OnCardChanged(wxCommandEvent &event);
@@ -86,6 +89,10 @@ private: // Unlock methods, each returns 1 if the database was unlocked
 #ifdef __ENABLE_SMART_CARD__
   int SmartCardOpenDatabase();
 #endif
+  int KMSOpenDatabase(); // 12/27/2026
+  void FillKmsBlocks(const wxString &select_kek = wxString());
+  int MethodFromRadio(int sel) const;
+  int RadioFromMethod(int m) const;
   void SelectMethod(int method);
   void LoadFileSettings();
   void Remember();
@@ -95,7 +102,7 @@ private: // Unlock methods, each returns 1 if the database was unlocked
 private:
   wxComboBox *file_input;
   wxRadioBox *method_box;
-  wxPanel *pages[4]; // One page per unlock method
+  wxPanel *pages[EPDB_UNLOCK_COUNT]; // One page per unlock method
   PasswordEntry *password_input;
   wxTextCtrl *key_input;
   wxTextCtrl *rsa_username_input;
@@ -116,6 +123,11 @@ private:
   wxTextCtrl *sc_keyid_input;
   wxTextCtrl *sc_module_input;
 #endif
+  // 12/27/2026: KMS (drkms key server) blocks
+  wxTextCtrl *kms_config_input;
+  wxChoice *kms_kek_choice;
+  wxStaticText *kms_blocks_note;
+  std::vector<std::string> kms_keks; // Per kms_kek_choice item, empty for any block
   wxStaticText *message;
   gxString curr_fname;
   const char *open_failed; // 10/27/2026: Set when a credential was tried and refused

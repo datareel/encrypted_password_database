@@ -67,6 +67,7 @@ PROJECT_DEP = $(APP_PATH)$(PATHSEP)$(PROJECT).h \
 	    $(APP_PATH)$(PATHSEP)unlock_dlg.h $(APP_PATH)$(PATHSEP)details_pane.h \
 	    $(APP_PATH)$(PATHSEP)misc_dlg.h $(APP_PATH)$(PATHSEP)cmdbuild_dlg.h $(APP_PATH)$(PATHSEP)epdb_version.h \
 	    $(APP_PATH)$(PATHSEP)add_user_panel.h \
+	    $(APP_PATH)$(PATHSEP)kms_gui.h $(INCLUDE_PATH)db_kms.h \
 	    $(APP_PATH)$(PATHSEP)a_panel.cpp $(APP_PATH)$(PATHSEP)record_form.cpp $(APP_PATH)$(PATHSEP)record_form.h \
 	    $(APP_PATH)$(PATHSEP)epdb_gui_hooks.cpp $(APP_PATH)$(PATHSEP)epdb_gui_hooks.h \
 	    $(APP_PATH)$(PATHSEP)backup.cpp \
@@ -104,11 +105,12 @@ PROJECT_DEP = $(APP_PATH)$(PATHSEP)$(PROJECT).h \
 	    $(APP_PATH)$(PATHSEP)epdb_recent.cpp $(APP_PATH)$(PATHSEP)epdb_cmdbuild.cpp \
 	    $(APP_PATH)$(PATHSEP)sc_picker.cpp $(APP_PATH)$(PATHSEP)unlock_dlg.cpp \
 	    $(APP_PATH)$(PATHSEP)details_pane.cpp $(APP_PATH)$(PATHSEP)misc_dlg.cpp $(APP_PATH)$(PATHSEP)cmdbuild_dlg.cpp \
-	    $(APP_PATH)$(PATHSEP)add_user_panel.cpp
+	    $(APP_PATH)$(PATHSEP)add_user_panel.cpp $(APP_PATH)$(PATHSEP)kms_gui.cpp
 
 # ===============================================================
 include ../../env/datareel_objs.mak
 include ../../env/fcrypt_objs.mak
+include ../../env/kms_objs.mak # 12/27/2026: KMS (drkms key server) blocks
 
 as2print$(OBJ_EXT):	$(SRC_PATH)as2print.cpp $(AS2PRINT_DEP)
 	$(CPP) $(COMPILE_ONLY) $(COMPILE_FLAGS) $(SRC_PATH)as2print.cpp
@@ -142,7 +144,7 @@ $(PROJECT).res:	$(APP_PATH)$(PATHSEP)$(PROJECT).rc $(WXDIR)\include\wx\msw\wx.rc
 
 OBJECTS = $(PROJECT)$(OBJ_EXT) as2print$(OBJ_EXT) db_auth$(OBJ_EXT) epdb_core$(OBJ_EXT) epdb_journal$(OBJ_EXT) \
 	dbstring$(OBJ_EXT) m_compress$(OBJ_EXT) m_dbase$(OBJ_EXT) \
-	m_globals$(OBJ_EXT) $(DATAREEL_OBJECTS) $(FCRYPT_CRYPTO_OBJECTS)
+	m_globals$(OBJ_EXT) $(DATAREEL_OBJECTS) $(FCRYPT_CRYPTO_OBJECTS) $(KMS_OBJECTS)
 
 RCS = $(PROJECT).res
 # ===============================================================

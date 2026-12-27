@@ -75,6 +75,7 @@ static const EPDBCmdOpInfo epdb_cmd_ops[EPDB_OP_COUNT] = {
   { "Generate a password", 0, 0 },
   { "Add an RSA key user", 0, 1 },
   { "Add a smart card user", 0, 1 },
+  { "Add a KMS block (key server)", 1, 1 },
   { "Remove a user", 1, 1 },
   { "List the users", 0, 0 },
   { "Rekey (new master key)", 1, 1 },
@@ -110,7 +111,8 @@ const char *EPDBCmdExitCodes()
     "4  Locked by another writer (--lock-timeout)\n"
     "5  --check-version found a v1 database\n"
     "6  Destroyed by self-destruct\n"
-    "7  Read or write error (also a read-only file with self-destruct on)\n";
+    "7  Read or write error (also a read-only file with self-destruct on)\n"
+    "8  No KMS key server node could answer\n";
 }
 
 // ----------------------------------------------------------- //
@@ -303,6 +305,14 @@ static int EPDBCmdAddAuth(const EPDBCmdOptions &opt, EPDBCmdBuilder &b, std::str
       b.notes.push_back("The PIN is sent to the card at most once per run. A wrong PIN is not retried; "
 			"check the PIN tries left before running again.");
       return 0;
+    case EPDB_AUTH_KMS: // 12/27/2026
+      if(opt.kms_kek.empty()) b.Arg("--kms");
+      else b.Opt("--kms", opt.kms_kek);
+      if(!opt.kms_config.empty()) b.Opt("--kms-config", opt.kms_config);
+      b.notes.push_back("The drkms key server unwraps the database key for this computer's client certificate; "
+			"no secret is on the command line. Exit code 8: no key server node could answer, open "
+			"the database with its password or key file instead.");
+      return 0;
   }
   err = "Unknown unlock method";
   return -1;
@@ -469,6 +479,20 @@ int EPDBBuildCommand(const EPDBCmdOptions &opt, int shell, EPDBCmdResult &result
       }
       b.Opt("--add-username", opt.user_name);
       break;
+    case EPDB_OP_ADD_KMS_USER: // 12/27/2026
+      if(opt.auth != EPDB_AUTH_PASSWORD && opt.auth != EPDB_AUTH_KEY_FILE) {
+	err = "A KMS block is added only with the database password or key file";
+	return -1;
+      }
+      if(opt.kms_kek.empty()) {
+	err = "Enter the KEK name";
+	return -1;
+      }
+      b.Opt("--add-kms-user", opt.kms_kek);
+      if(!opt.kms_config.empty()) b.Opt("--kms-config", opt.kms_config);
+      b.notes.push_back("The key server wraps the database key for kms:" + opt.kms_kek +
+			". The password or key file still opens the database.");
+      break;
     case EPDB_OP_REMOVE_USER:
       if(opt.user_name.empty()) {
 	err = "Enter the username";
@@ -476,6 +500,9 @@ int EPDBBuildCommand(const EPDBCmdOptions &opt, int shell, EPDBCmdResult &result
       }
       b.Opt("--remove-user", opt.user_name);
       if(!opt.remove_user_type.empty()) b.Opt("--remove-user-type", opt.remove_user_type);
+      if(opt.remove_user_type == "kms" || opt.user_name.compare(0, 4, "kms:") == 0) {
+	b.notes.push_back("A KMS block is named kms:<kek>, as --list-users shows it.");
+      }
       b.notes.push_back("Removing a user does not revoke a key the user already recovered. Run a rekey after.");
       break;
     case EPDB_OP_LIST_USERS:
@@ -495,7 +522,10 @@ int EPDBBuildCommand(const EPDBCmdOptions &opt, int shell, EPDBCmdResult &result
 	b.stdin_used = 1;
 	b.notes.push_back("The rekey input is read from stdin.");
       }
-      result.input_sample = "new-password=(the new password)\nrsa:alice=/path/alice_public.pem\nsmartcard:bob=card\n";
+      // 12/27/2026: A kept KMS block is wrapped again by the key server
+      if(!opt.kms_config.empty()) b.Opt("--kms-config", opt.kms_config);
+      result.input_sample = "new-password=(the new password)\nrsa:alice=/path/alice_public.pem\nsmartcard:bob=card\n"
+	"kms:prod/app=yes   (or drop-kms:prod/app=yes)\n";
       break;
     case EPDB_OP_CHECK_VERSION:
       b.Arg("--check-version");

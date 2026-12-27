@@ -47,10 +47,12 @@ enum {
   ID_UNLOCK_BROWSE_MODULE,
   ID_UNLOCK_PICKER,
   ID_UNLOCK_BROWSE_PQ_RSA, // 11/18/2026
-  ID_UNLOCK_BROWSE_PQ_SC
+  ID_UNLOCK_BROWSE_PQ_SC,
+  ID_UNLOCK_BROWSE_KMS_CONFIG, // 12/27/2026
+  ID_UNLOCK_KMS_KEK
 };
 
-static const char *epdb_method_names[] = { "password", "key-file", "rsa-key", "smartcard" };
+static const char *epdb_method_names[EPDB_UNLOCK_COUNT] = { "password", "key-file", "rsa-key", "smartcard", "kms" };
 
 wxBEGIN_EVENT_TABLE(UnlockDialog, wxDialog)
   EVT_BUTTON(wxID_OK, UnlockDialog::OnOK)
@@ -62,6 +64,7 @@ wxBEGIN_EVENT_TABLE(UnlockDialog, wxDialog)
   EVT_BUTTON(ID_UNLOCK_BROWSE_MODULE, UnlockDialog::OnBrowseModule)
   EVT_BUTTON(ID_UNLOCK_BROWSE_PQ_RSA, UnlockDialog::OnBrowsePQKey)
   EVT_BUTTON(ID_UNLOCK_BROWSE_PQ_SC, UnlockDialog::OnBrowsePQKey)
+  EVT_BUTTON(ID_UNLOCK_BROWSE_KMS_CONFIG, UnlockDialog::OnBrowseKmsConfig)
   EVT_RADIOBOX(ID_UNLOCK_METHOD, UnlockDialog::OnMethod)
   EVT_TEXT(ID_UNLOCK_FILE, UnlockDialog::OnFileChanged)
   EVT_COMBOBOX(ID_UNLOCK_FILE, UnlockDialog::OnFileChanged)
@@ -79,7 +82,10 @@ UnlockDialog::UnlockDialog(wxWindow *parent)
   method = EPDB_UNLOCK_PASSWORD;
   pq_key_input[0] = pq_key_input[1] = 0; // 11/18/2026
   pq_pass_input[0] = pq_pass_input[1] = 0;
-  for(int i = 0; i < 4; i++) pages[i] = 0;
+  for(int i = 0; i < EPDB_UNLOCK_COUNT; i++) pages[i] = 0;
+  kms_config_input = 0;
+  kms_kek_choice = 0;
+  kms_blocks_note = 0;
   SetIcons(EPDBAppIcons());
 
   const int pad = FromDIP(10);
@@ -97,14 +103,19 @@ UnlockDialog::UnlockDialog(wxWindow *parent)
   top->Add(frow, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
 
   // One unlock method at a time
-  wxString methods[4] = { "Password", "Key file", "Private key", "Smart card" };
-#ifdef __ENABLE_SMART_CARD__
-  int num_methods = 4;
-#else
-  int num_methods = 3;
+  // 12/27/2026: And the key server (KMS block). The radio items follow
+  // the methods, without the smart card when it is not built in.
+  wxArrayString methods;
+  for(int i = 0; i < EPDB_UNLOCK_COUNT; i++) {
+    static const char *labels[EPDB_UNLOCK_COUNT] = { "Password", "Key file", "Private key", "Smart card", "Key server" };
+#ifndef __ENABLE_SMART_CARD__
+    if(i == EPDB_UNLOCK_SMART_CARD) continue;
 #endif
+    methods.Add(labels[i]);
+  }
+  int num_methods = (int)methods.GetCount();
   method_box = new wxRadioBox(this, ID_UNLOCK_METHOD, "Unlock with", wxDefaultPosition, wxDefaultSize,
-			      num_methods, methods, num_methods, wxRA_SPECIFY_COLS);
+			      methods, num_methods, wxRA_SPECIFY_COLS);
   top->Add(method_box, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, pad);
 
   // One page per method, only the chosen one is shown so the dialog is
@@ -207,7 +218,33 @@ UnlockDialog::UnlockDialog(wxWindow *parent)
   sc_advanced->Bind(wxEVT_COLLAPSIBLEPANE_CHANGED, [this](wxCollapsiblePaneEvent &) { Refit(); });
 #endif
 
-  for(int i = 0; i < 4; i++) {
+  // 12/27/2026: KMS (drkms key server) page. The key server unwraps the
+  // database key for this computer's client certificate.
+  p = new wxPanel(book);
+  {
+    wxFlexGridSizer *kg = new wxFlexGridSizer(2, FromDIP(6), FromDIP(8));
+    kg->AddGrowableCol(1, 1);
+    kg->Add(new wxStaticText(p, wxID_ANY, "Client config"), 0, wxALIGN_CENTER_VERTICAL);
+    kg->Add(EPDBFileRow(p, kms_config_input, b, ID_UNLOCK_BROWSE_KMS_CONFIG, EPDBGuiKmsDefaultConfig()), 1, wxEXPAND);
+    kms_config_input->SetToolTip("The drkms client.conf: the key server nodes, the CA, and this computer's "
+				 "client certificate and key");
+    kg->Add(new wxStaticText(p, wxID_ANY, "KMS block"), 0, wxALIGN_CENTER_VERTICAL);
+    kms_kek_choice = new wxChoice(p, ID_UNLOCK_KMS_KEK);
+    kms_kek_choice->SetToolTip("The KEK whose block is used. Any: each KMS block in turn.");
+    kg->Add(kms_kek_choice, 1, wxEXPAND);
+    kg->AddSpacer(0);
+    kms_blocks_note = EPDBNote(p, "", 0);
+    kg->Add(kms_blocks_note, 0);
+    ps = new wxBoxSizer(wxVERTICAL);
+    ps->Add(kg, 0, wxEXPAND);
+    ps->Add(EPDBNote(p, "The key server unwraps the database key; no password is typed. If no key server "
+		     "node answers, open the database with its password or key file. A key server refusal "
+		     "is not counted as a failed open.", 460), 0, wxTOP, FromDIP(6));
+  }
+  p->SetSizer(ps);
+  pages[EPDB_UNLOCK_KMS] = p;
+
+  for(int i = 0; i < EPDB_UNLOCK_COUNT; i++) {
     if(!pages[i]) continue;
     pages_sizer->Add(pages[i], 1, wxEXPAND);
     pages[i]->Hide();
@@ -296,7 +333,7 @@ void UnlockDialog::LoadFileSettings()
   EPDBRecentFile r;
   int m = method;
   if(!path.IsEmpty() && EPDBRecentFind(path, r)) {
-    for(int i = 0; i < 4; i++) if(r.method == epdb_method_names[i]) m = i;
+    for(int i = 0; i < EPDB_UNLOCK_COUNT; i++) if(r.method == epdb_method_names[i]) m = i;
     if(m == EPDB_UNLOCK_KEY_FILE && !r.key_file.IsEmpty()) key_input->ChangeValue(r.key_file);
     if(m == EPDB_UNLOCK_RSA_KEY) {
       if(!r.key_file.IsEmpty()) rsa_key_input->ChangeValue(r.key_file);
@@ -310,6 +347,7 @@ void UnlockDialog::LoadFileSettings()
       pq_key_input[1]->ChangeValue(r.pq_key_file); // 11/18/2026
     }
 #endif
+    if(m == EPDB_UNLOCK_KMS && !r.key_file.IsEmpty()) kms_config_input->ChangeValue(r.key_file); // 12/27/2026
   }
 #ifndef __ENABLE_SMART_CARD__
   if(m == EPDB_UNLOCK_SMART_CARD) m = EPDB_UNLOCK_PASSWORD;
@@ -317,11 +355,79 @@ void UnlockDialog::LoadFileSettings()
   SelectMethod(m);
 }
 
+int UnlockDialog::MethodFromRadio(int sel) const
+// 12/27/2026: Without smart cards the radio items after the private key
+// are one before their methods
+{
+#ifndef __ENABLE_SMART_CARD__
+  if(sel >= EPDB_UNLOCK_SMART_CARD) return sel + 1;
+#endif
+  return sel;
+}
+
+int UnlockDialog::RadioFromMethod(int m) const
+{
+#ifndef __ENABLE_SMART_CARD__
+  if(m > EPDB_UNLOCK_SMART_CARD) return m - 1;
+#endif
+  return m;
+}
+
+void UnlockDialog::FillKmsBlocks(const wxString &select_kek)
+// 12/27/2026: The KMS blocks of the chosen database, read from the file
+// without a key server call
+{
+  wxString keep = select_kek;
+  if(keep.IsEmpty() && kms_kek_choice->GetSelection() > 0 &&
+     kms_kek_choice->GetSelection() < (int)kms_keks.size()) {
+    keep = wxString::FromUTF8(kms_keks[kms_kek_choice->GetSelection()].c_str());
+  }
+  kms_kek_choice->Clear();
+  kms_keks.clear();
+  wxString path = EPDBExpandPath(file_input->GetValue());
+  std::vector<EPDBKmsBlockEntry> blocks;
+  wxString err;
+  if(path.IsEmpty() || !wxFileExists(path)) {
+    kms_blocks_note->SetLabel("Choose the database file to see its KMS blocks");
+  }
+  else if(EPDBGuiListKmsBlocks(path, blocks, err) != 0) {
+    kms_blocks_note->SetLabel(err);
+  }
+  else if(blocks.empty()) {
+    kms_blocks_note->SetLabel("This database has no KMS block. Add one with Users > Add User after "
+			      "opening it with its password or key file.");
+  }
+  else {
+    kms_blocks_note->SetLabel(blocks.size() == 1 ? wxString("One KMS block") :
+			      wxString::Format("%d KMS blocks, choose the KEK or try each in turn", (int)blocks.size()));
+  }
+  if(blocks.size() != 1) {
+    kms_kek_choice->Append("Any KMS block");
+    kms_keks.push_back(std::string());
+  }
+  for(size_t i = 0; i < blocks.size(); i++) {
+    kms_kek_choice->Append(wxString::FromUTF8(blocks[i].label.c_str()));
+    kms_keks.push_back(blocks[i].kek);
+  }
+  int sel = 0;
+  for(size_t i = 0; i < kms_keks.size(); i++) {
+    if(!keep.IsEmpty() && kms_keks[i] == std::string(keep.utf8_str())) sel = (int)i;
+  }
+  kms_kek_choice->SetSelection(sel);
+  kms_blocks_note->Wrap(FromDIP(420));
+}
+
 void UnlockDialog::SelectMethod(int m)
 {
   method = m;
-  method_box->SetSelection(m);
-  for(int i = 0; i < 4; i++) if(pages[i]) pages[i]->Show(i == m);
+  method_box->SetSelection(RadioFromMethod(m));
+  for(int i = 0; i < EPDB_UNLOCK_COUNT; i++) if(pages[i]) pages[i]->Show(i == m);
+  if(m == EPDB_UNLOCK_KMS) { // 12/27/2026
+    EPDBRecentFile r;
+    wxString kek;
+    if(EPDBRecentFind(EPDBExpandPath(file_input->GetValue()), r) && r.method == "kms") kek = r.slot;
+    FillKmsBlocks(kek);
+  }
 #ifdef __ENABLE_SMART_CARD__
   if(m == EPDB_UNLOCK_SMART_CARD) {
     // Hints for choosing the card: the card users of this database and
@@ -363,6 +469,7 @@ void UnlockDialog::SelectMethod(int m)
     else if(EPDBExpandPath(rsa_key_input->GetValue()).IsEmpty()) rsa_key_input->SetFocus();
     else rsa_passphrase_input->SetFocus();
   }
+  else if(m == EPDB_UNLOCK_KMS) kms_kek_choice->SetFocus(); // 12/27/2026
 #ifdef __ENABLE_SMART_CARD__
   else sc_pin_input->SetFocus();
 #endif
@@ -373,7 +480,7 @@ void UnlockDialog::OnMethod(wxCommandEvent &WXUNUSED(event))
   // Leave nothing typed for another method behind
   ClearSecrets();
   message->SetLabel("");
-  SelectMethod(method_box->GetSelection());
+  SelectMethod(MethodFromRadio(method_box->GetSelection()));
 }
 
 void UnlockDialog::OnFileChanged(wxCommandEvent &WXUNUSED(event))
@@ -382,6 +489,7 @@ void UnlockDialog::OnFileChanged(wxCommandEvent &WXUNUSED(event))
   wxString path = EPDBExpandPath(file_input->GetValue());
   EPDBRecentFile r;
   if(EPDBRecentFind(path, r)) LoadFileSettings();
+  else if(method == EPDB_UNLOCK_KMS) FillKmsBlocks(); // 12/27/2026
 #ifdef __ENABLE_SMART_CARD__
   else if(method == EPDB_UNLOCK_SMART_CARD) SelectMethod(method);
 #endif
@@ -440,6 +548,15 @@ void UnlockDialog::OnBrowsePQKey(wxCommandEvent &event)
   wxFileDialog dialog(this, "Open ML-KEM-1024 private key file", progcfg->docDir.c_str(), "",
 		      "PEM files (*.pem)|*.pem|All files|*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
   if(dialog.ShowModal() == wxID_OK) pq_key_input[which]->SetValue(dialog.GetPath());
+}
+
+void UnlockDialog::OnBrowseKmsConfig(wxCommandEvent &WXUNUSED(event))
+// 12/27/2026: The drkms client.conf
+{
+  wxString dir = wxFileName(EPDBExpandPath(kms_config_input->GetValue())).GetPath();
+  wxFileDialog dialog(this, "drkms client config", dir, "",
+		      "Config files (*.conf)|*.conf|All files|*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+  if(dialog.ShowModal() == wxID_OK) kms_config_input->SetValue(dialog.GetPath());
 }
 
 int UnlockDialog::SetPQKey(DatabaseUserAuth &db_auth, int which)
@@ -564,6 +681,7 @@ int UnlockDialog::TestInput()
 #ifdef __ENABLE_SMART_CARD__
     case EPDB_UNLOCK_SMART_CARD: rv = SmartCardOpenDatabase(); break;
 #endif
+    case EPDB_UNLOCK_KMS: rv = KMSOpenDatabase(); break; // 12/27/2026
   }
   if(open_failed) GUIFailedOpen(curr_fname.c_str(), open_failed);
   else if(rv && is_ok) GUIGoodOpen(curr_fname.c_str(), progcfg->global_dbparms.crypt_key);
@@ -591,6 +709,11 @@ void UnlockDialog::Remember()
     r.pq_key_file = EPDBExpandPath(pq_key_input[1]->GetValue()); // 11/18/2026
   }
 #endif
+  if(method == EPDB_UNLOCK_KMS) { // 12/27/2026: The client config and the KEK chosen
+    r.key_file = EPDBExpandPath(kms_config_input->GetValue());
+    int sel = kms_kek_choice->GetSelection();
+    if(sel >= 0 && sel < (int)kms_keks.size()) r.slot = wxString::FromUTF8(kms_keks[sel].c_str());
+  }
   EPDBRecentRemember(r);
 }
 
@@ -984,6 +1107,47 @@ int UnlockDialog::SmartCardOpenDatabase()
   return 1;
 }
 #endif // __ENABLE_SMART_CARD__
+
+int UnlockDialog::KMSOpenDatabase()
+// 12/27/2026: The key server unwraps the master key of the KMS block (see
+// kms_gui.h: on a worker thread, with a progress window). No credential
+// is tried, so a refusal or no answer is never counted as a failed open
+// for self-destruct.
+{
+  FCKmsConfig c;
+  wxString cerr;
+  if(EPDBGuiKmsLoadConfig(kms_config_input->GetValue(), c, cerr) != 0) {
+    ProgramError->Message((const char *)cerr.utf8_str());
+    return 0;
+  }
+  std::string kek;
+  int sel = kms_kek_choice->GetSelection();
+  if(sel >= 0 && sel < (int)kms_keks.size()) kek = kms_keks[sel];
+  message->SetLabel("Asking the key server...");
+  MemoryBuffer keyset;
+  gxString used_slot, err;
+  std::string notes;
+  int rv = EPDBGuiKmsOpen(this, wxString::FromUTF8(curr_fname.c_str()), c, kek, keyset, used_slot, err, notes);
+  message->SetLabel("");
+  gui_last_auth.auth = "kms";
+  gui_last_auth.slot = used_slot;
+  if(rv != FC_KMS_OK) {
+    keyset.Clear(1);
+    if(rv != -1) {
+      GUILog(curr_fname.c_str(), "open", gxString(), 0,
+	     rv == FC_KMS_NO_NODE ? "no KMS node answered" : "KMS did not open the database", 0);
+    }
+    if(rv == -1) message->SetLabel("Cancelled, the database was not opened");
+    else ProgramError->Message((const char *)EPDBGuiKmsErrorText(rv, err, 1).utf8_str());
+    return 0;
+  }
+  DBStringConfig::crypt_key = keyset;
+  progcfg->global_dbparms.crypt_key = keyset;
+  keyset.Clear(1);
+  unlock_description = "Unlocked through the key server, " + wxString::FromUTF8(used_slot.c_str());
+  is_ok = 1;
+  return 1;
+}
 // ----------------------------------------------------------- //
 // ------------------------------- //
 // --------- End of File --------- //
