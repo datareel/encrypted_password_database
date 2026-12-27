@@ -1,6 +1,6 @@
 Encrypted Password Database
 
-Release 2026.111
+Release 2026.112
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025 (64-bit)
 Supports Windows 10 version 1903 or later and Windows 11 (32-bit, legacy)
@@ -10,6 +10,38 @@ x86_64 Linux with glibc 2.28 or later (Debian, Ubuntu, SUSE, Fedora)
 The Encrypted Password Database is an enterprise level application for
 storing authentication information and automating application password
 management.
+
+RELEASE 2026.112: KMS BLOCKS (DRKMS KEY SERVER)
+-----------------------------------------------
+* KMS blocks (KMS BLOCKS below): a database can hold blocks named
+  kms:<kek>, one per key-encryption key of the DataReel drkms key
+  server, and a server or desktop opens it through the key server with
+  its own client certificate, with no password on its disk:
+  epdb_auth_tool --kms, or Key server in the GUI's Unlock dialog.
+  epdb_auth_tool --add-kms-user=<kek> or Users, Add User, KMS block adds
+  one; --remove-user=kms:<kek>, Users, Remove User and a rekey input
+  (kms:<kek>=yes keeps it, drop-kms:<kek>=yes drops it) manage it, and
+  --list-users and Users, List Users show the KEK, KEK version and
+  cluster. The Command Builder writes the --kms commands.
+* Break glass: a KMS block is added only to a database opened with its
+  password or key file, and is never the only way in; a rekey that keeps
+  one refuses drop-password=yes.
+* New exit code 8: no key server node could answer (the password or key
+  file still opens the database). A key server that refuses exits 2.
+  Neither is counted as a failed open by self-destruct.
+* The GUI asks the key server on a worker thread: a slow server shows a
+  progress window with Cancel, and each node gets the timeout of
+  client.conf.
+* Upgrade every computer that rekeys a database with a KMS block first:
+  2026.108 and 2026.111 --rekey drop it without asking. They list it as
+  "Unknown" and keep it when they add or remove an RSA or smart card
+  user.
+* Bundled fcrypt 2026.112 (KMS key slots).
+* Fix (development builds): the RHEL 8 build with the system OpenSSL
+  1.1.1k (rhel8) did not compile with the KMS code.
+* The database format is unchanged: 2026.101 and later open 2026.112
+  databases, and 2026.104 to 2026.112 open each other's databases with a
+  password, key file, RSA key or smart card.
 
 RELEASE 2026.111: FIPS MODE IS OPT-IN
 -------------------------------------
@@ -750,7 +782,7 @@ backups.
 
 KMS BLOCKS (DRKMS KEY SERVER)
 -----------------------------
-12/27/2026, in development (not in a release yet). A KMS block lets a
+Since 2026.112 (12/27/2026). A KMS block lets a
 server open a v2 database with no password on its disk: the drkms key
 server (the DataReel key server) unwraps the database master key for a
 client certificate its policy allows. The block is static auth block
@@ -1095,7 +1127,7 @@ INSTALLING ON WINDOWS
 ---------------------
 Windows installer (64-bit, administrator install):
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_setup.exe
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_112_windows_setup.exe
 
 The setup installs the GUI, epdb_auth_tool.exe, fcrypt.exe, fdecrypt.exe,
 fmigrate.exe (2026.108 and later), smartcard_list.bat, the OpenSSL
@@ -1105,7 +1137,7 @@ Database, adds Start Menu shortcuts, installs the Microsoft Visual C++
 x64 runtime if it is missing, and can add the program folder to the
 system PATH (optional task) and a desktop shortcut. Silent install:
 
-encrypted_password_database_2026_111_windows_setup.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="addpath"
+encrypted_password_database_2026_112_windows_setup.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="addpath"
 
 Upgrading: releases before 2026.102 were zip files with no installer.
 Install the setup, then delete the old unzipped EXE files (or keep
@@ -1121,11 +1153,11 @@ On 32-bit Windows (Windows 10 version 1903 or later and Windows 11),
 use the 32-bit setup, which installs to C:\Program Files (x86)\DataReel\
 Encrypted Password Database and the Microsoft Visual C++ x86 runtime:
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_32bit_setup.exe
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_112_windows_32bit_setup.exe
 
 Or download and unzip the 64-bit Windows binaries:
 
-https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_windows_binaries.zip
+https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_112_windows_binaries.zip
 
 The "encrypted_password_database.exe" and "epdb_auth_tool.exe" are
 standalone EXE files that can be run with no installer needed. They
@@ -1149,9 +1181,9 @@ ways to install.
 account without root access:
 
 cd ${HOME}/Downloads
-wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_111_linux_x86_64_binaries.tar.gz
-tar xvfz encrypted_password_database_2026_111_linux_x86_64_binaries.tar.gz
-cd encrypted_password_database_2026_111_linux_x86_64_binaries
+wget https://datareel.com/downloads/encrypted_password_database/encrypted_password_database_2026_112_linux_x86_64_binaries.tar.gz
+tar xvfz encrypted_password_database_2026_112_linux_x86_64_binaries.tar.gz
+cd encrypted_password_database_2026_112_linux_x86_64_binaries
 ./linux_install.sh
 
 linux_install.sh (rh_install.sh runs it too) picks the build from the
@@ -1170,12 +1202,12 @@ EPDB_BUILD=<folder> ./linux_install.sh chooses a build.
 /usr/bin, with the help pages in /usr/share/encrypted_password_database,
 the desktop file and the icons:
 
-sudo dnf install ./encrypted-password-database-2026.111-1.el10.x86_64.rpm
-sudo dnf install ./encrypted-password-database-2026.111-1.el9.x86_64.rpm
-sudo dnf install ./encrypted-password-database-2026.111-1.el8.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.112-1.el10.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.112-1.el9.x86_64.rpm
+sudo dnf install ./encrypted-password-database-2026.112-1.el8.x86_64.rpm
 
 On a RHEL 8 host in FIPS mode use
-encrypted-password-database-fips-2026.111-1.el8.x86_64.rpm instead (the
+encrypted-password-database-fips-2026.112-1.el8.x86_64.rpm instead (the
 system OpenSSL 1.1.1k, FIPS validated; no quantum-resistant users). dnf
 installs the libraries the programs need. Each user's databases, keys
 and settings stay in ~/.encrypted_password_database, as with the

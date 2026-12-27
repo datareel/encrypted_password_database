@@ -4,7 +4,7 @@ This file is for AI-assisted work on the Encrypted Password Database
 (EPDB): it tells an AI agent (Gemini CLI, Claude Code, GitHub Copilot,
 Codex and others) how to assist a site's own administrators and
 developers to install EPDB, build it from source, upgrade older releases
-to the current release, 2026.111, maintain a fork, and troubleshoot. The
+to the current release, 2026.112, maintain a fork, and troubleshoot. The
 agent assists; it does not replace the administrators or DataReel
 support, and it never acts autonomously (section 0). The people review
 and approve every step, and problems the agent cannot solve go to
@@ -177,7 +177,7 @@ Exit codes of `epdb_auth_tool`: 0 ok, 1 usage or other error, 2 the
 credential did not open the database, 3 file, record or user not found,
 4 locked by another writer, 5 `--check-version` found v1, 6 destroyed by
 self-destruct, 7 read or write error, 8 no KMS key server node could
-answer (in development: KMS blocks, `--kms` and `--add-kms-user`, README
+answer (2026.112: KMS blocks, `--kms` and `--add-kms-user`, README
 section KMS BLOCKS; `--add-kms-user`, `--remove-user=kms:<kek>` and a
 rekey that keeps or drops a KMS block are changes under rule 2, and a
 `client.conf` key file is a secret under rule 1).
@@ -257,10 +257,18 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 5. Create the first database in the GUI (File, New Database). The person
    types the password; the agent never sees it (rule 1).
 
-## 5. AI-assisted upgrade to 2026.111
+## 5. AI-assisted upgrade to 2026.112
 
 ### 5.1 What changes, and what does not
 
+- **KMS blocks (2026.112):** a database can also open through the
+  DataReel drkms key server (`epdb_auth_tool --kms`, Key server in the
+  Unlock dialog). `--add-kms-user=<kek>` (or Users, Add User) needs the
+  database opened with its password or key file, and the password or key
+  file stays as the way in. Adding, removing or rekeying a KMS block is a
+  change under rule 2, and the `client.conf` key file is a secret under
+  rule 1. Upgrade every computer that rekeys a database with a KMS block
+  first: 2026.108 and 2026.111 `--rekey` drop it without asking.
 - **Version:** EPDB skips 2026.109 and 2026.110 so its version matches
   the bundled fcrypt 2026.111. There were no EPDB 2026.109 or 2026.110
   releases.
@@ -278,8 +286,8 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
   `file.ehd` argument) opens a database at start with the normal Unlock
   dialog; never put a password or PIN on the GUI command line.
 - **Database format:** databases made by 2026.101 and later are format v2
-  and open in 2026.111 unchanged. 2026.104 to 2026.111 open each
-  other's databases. 2026.111 and 2026.108 have no format change: column names set
+  and open in 2026.112 unchanged. 2026.104 to 2026.112 open each
+  other's databases. 2026.112, 2026.111 and 2026.108 have no format change: column names set
   with the New Database dialog or `--column-name` are the same names a
   right click on a column label sets, and older releases show them.
 - **Format v1 databases** (made by 2025.x and older) still open outside
@@ -309,7 +317,7 @@ Help pages: https://datareel.com/encrypted_password_database/help/install.php
 3. **Install** the new release (section 4; on Linux `rh_install.sh`
    replaces the programs in `~/.encrypted_password_database/bin`; on
    Windows the setup upgrades in place).
-4. **Check:** `epdb_auth_tool --version` says 2026.111;
+4. **Check:** `epdb_auth_tool --version` says 2026.112;
    `epdb_auth_tool --check-version db.ehd` for each database (exit 0 = v2).
 5. **Open each database once** (the person, in the GUI or with
    `--db-stats` and a read-only list they do not paste back) and confirm
