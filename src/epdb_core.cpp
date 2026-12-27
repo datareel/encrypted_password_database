@@ -585,6 +585,7 @@ int EPDBGetInfo(const char *data_file, POD *pod, EPDBInfo &info, gxString &err)
 	gxUINT32 t = p->data.block_header.block_type; // 11/18/2026: Plain or hybrid
 	if(EPDBBlockBaseType(t) == 1) info.rsa_users++;
 	else if(EPDBBlockBaseType(t) == 2) info.smartcard_users++;
+	else if(EPDBBlockIsKMS(t)) info.kms_slots++; // 12/27/2026
 	else continue;
 	if(EPDBBlockIsHybrid(t)) info.pq_users++;
 	u << " (" << EPDBBlockTypeName(t) << ")";
@@ -704,13 +705,24 @@ gxString EPDBInfoJSON(const char *data_file, const EPDBInfo &info_in)
   s << ", \"self_destruct\": " << (info.sd_on ? "true" : "false") << ", \"self_destruct_attempts\": " << info.sd_limit
     << ", \"failed_opens\": " << info.sd_failed << ", \"destroyed\": " << (info.destroyed ? "true" : "false");
   s << ", \"quantum_resistant_users\": " << info.pq_users; // 11/18/2026
+  s << ", \"kms_slots\": " << info.kms_slots; // 12/27/2026
   s << ", \"users\": [";
   int n = 0;
   for(gxListNode<gxString> *p = info.users.GetHead(); p; p = p->next) {
     if(n++) s << ", ";
     s << FC_json_string(p->data);
   }
-  s << "]}";
+  s << "]";
+  if(info.kms_json.GetHead()) { // 12/27/2026
+    s << ", \"kms\": [";
+    n = 0;
+    for(gxListNode<gxString> *p = info.kms_json.GetHead(); p; p = p->next) {
+      if(n++) s << ", ";
+      s << p->data;
+    }
+    s << "]";
+  }
+  s << "}";
   return s;
 }
 

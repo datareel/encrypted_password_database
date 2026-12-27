@@ -128,7 +128,7 @@ int EPDBParseCSV(const MemoryBuffer &data, gxList<EPDBRecord> &recs, gxString &e
 // Database info, read without a key except the record count
 struct EPDBInfo {
   EPDBInfo() { format = 0; records = -1; rsa_users = smartcard_users = pq_users = 0; flags = key_generation = 0; rekey_time = 0;
-    sd_on = 0; sd_limit = sd_failed = 0; destroyed = 0; index_order = -2; }
+    sd_on = 0; sd_limit = sd_failed = 0; destroyed = 0; index_order = -2; kms_slots = 0; }
   int format;           // 1 or 2
   long records;         // -1 if not counted
   gxString id;          // Database ID (v2)
@@ -140,7 +140,9 @@ struct EPDBInfo {
   unsigned sd_limit, sd_failed;
   int destroyed;
   int index_order;      // 10/27/2026: EPDBIndexInOrder(), -2 if not checked
-  gxList<gxString> users; // "name (RSA key)" or "name (Smart Card)"
+  gxList<gxString> users; // "name (RSA key)" or "name (Smart Card)"; 12/27/2026: "kms:<kek> (KMS)"
+  unsigned kms_slots;     // 12/27/2026: KMS (drkms) blocks, not counted as users
+  gxList<gxString> kms_json; // Set by the console tool: one JSON object per KMS block
 };
 int EPDBGetInfo(const char *data_file, POD *pod, EPDBInfo &info, gxString &err);
 

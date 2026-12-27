@@ -109,6 +109,26 @@ const gxUINT32 DB_AUTH_BLOCK_TYPE_SMARTCARD = 2;
 const gxUINT32 DB_AUTH_BLOCK_TYPE_RSA_HYBRID = 3;
 const gxUINT32 DB_AUTH_BLOCK_TYPE_SMARTCARD_HYBRID = 4;
 const gxUINT32 DB_AUTH_BLOCK_STATUS_HYBRID = 4;
+// 12/27/2026: KMS (drkms key server) blocks, v2 databases only. The block
+// holds a drkms wrapped blob ("DRKW") of the v2 master key, made by the
+// key server's Wrap op; its user name is "kms:<kek>" and its HMAC field
+// is the SHA-256 of the blob (the blob is authenticated by the key
+// server, this only finds a damaged block). The context bound into the
+// blob is
+//   epdb/2026103 db=<database ID, 32 hex digits> slot=kms:<kek>
+// and is checked against the database before any server call. A KMS
+// block is never a user (EPDBBlockBaseType() returns 0): it does not
+// count for the last-user checks, and the database keeps its password or
+// key file as the way in when no key server answers. Releases before
+// 2026.112 list it as "Unknown" and drop it in a rekey. The network code
+// is in db_kms.cpp (the console tool only).
+const gxUINT32 DB_AUTH_BLOCK_TYPE_KMS = 5;
+const gxUINT32 DB_AUTH_BLOCK_STATUS_KMS = 5;
+const unsigned EPDB_KMS_MAX_BLOB = 1024;
+int EPDBBlockIsKMS(gxUINT32 block_type);
+gxString EPDBKmsContext(const unsigned char db_id[16], const char *kek);
+int EPDBKmsMakeBlock(const char *kek, const unsigned char *blob, unsigned blob_len, StaticDataBlock &block, gxString &err);
+int EPDBKmsBlockBlob(const StaticDataBlock &block, const unsigned char *&blob, unsigned &blob_len, gxString &err);
 const unsigned EPDB_HYBRID_SECRET_LEN = 32;
 const unsigned EPDB_MLKEM1024_CT_LEN = 1568;
 // 1 (RSA) or 2 (smart card) for a plain or hybrid user block, 0 otherwise
@@ -270,11 +290,20 @@ struct SmartCardOB;
 #endif
 
 // A user to keep in a rekey
+// 12/27/2026: Makes the KMS block of a rekeyed database: wraps the new
+// master key for KEK kek through the key server, with the new database
+// ID in the context. Returns 0 if successful. See db_kms.h.
+typedef int (*EPDBKmsWrapFn)(void *ctx, const gxString &kek, const unsigned char db_id[16],
+			     const unsigned char master[32], StaticDataBlock &block, gxString &err);
+
 struct EPDBRekeyUser {
-  gxUINT32 block_type;   // 1 = RSA key, 2 = smart card
-  gxString username;
-  gxString source;       // Public key file, cert file or "card"
+  EPDBRekeyUser() { block_type = 0; kms_wrap = 0; kms_ctx = 0; }
+  gxUINT32 block_type;   // 1 = RSA key, 2 = smart card, 5 = KMS (12/27/2026)
+  gxString username;     // For KMS the slot name kms:<kek>
+  gxString source;       // Public key file, cert file or "card"; for KMS the KEK
   gxString pq_source;    // 11/18/2026: ML-KEM public key file, makes a hybrid user
+  EPDBKmsWrapFn kms_wrap; // 12/27/2026: For KMS blocks
+  void *kms_ctx;
 };
 
 // Removes the RSA (block_type 1) or smart card (2) block of a user from

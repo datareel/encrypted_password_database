@@ -300,7 +300,86 @@ const char *EPDBBlockTypeName(gxUINT32 t)
   if(v == 2) return "Smart Card";
   if(v == 3) return "RSA key + ML-KEM-1024";
   if(v == 4) return "Smart Card + ML-KEM-1024";
+  if(v == 5) return "KMS"; // 12/27/2026
   return "Unknown";
+}
+
+// --------------------------------------------------------------
+// 12/27/2026: KMS (drkms key server) blocks, see db_auth.h. Only the
+// block format is here; the key server calls are in db_kms.cpp.
+// --------------------------------------------------------------
+int EPDBBlockIsKMS(gxUINT32 t)
+{
+  return t == DB_AUTH_BLOCK_TYPE_KMS;
+}
+
+gxString EPDBKmsContext(const unsigned char db_id[EPDB_V2_ID_LEN], const char *kek)
+{
+  gxString s;
+  s << "epdb/2026103 db=" << FC_hex(db_id, EPDB_V2_ID_LEN) << " slot=kms:" << kek;
+  return s;
+}
+
+static int epdb_kms_sha256(const void *d, unsigned n, unsigned char hash[AES_MAX_HMAC_LEN])
+// SHA-256 from the library context of this build (the FIPS provider in
+// FIPS mode), as the other digests here
+{
+  EVP_MD *md = EVP_MD_fetch(AES_get_libctx(), "SHA256", 0);
+  unsigned len = 0;
+  int ok = md && EVP_Digest(d, n, hash, &len, md, 0) == 1 && len == AES_MAX_HMAC_LEN;
+  if(md) EVP_MD_free(md);
+  return ok;
+}
+
+int EPDBKmsMakeBlock(const char *kek, const unsigned char *blob, unsigned blob_len, StaticDataBlock &block, gxString &err)
+{
+  gxString username;
+  username << "kms:" << kek;
+  if(!kek || !*kek || username.length() > DB_AUTH_MAX_USERNAME_LEN || !blob || blob_len == 0 || blob_len > EPDB_KMS_MAX_BLOB) {
+    err << clear << "Bad KMS block for " << username;
+    return -1;
+  }
+  unsigned char hash[AES_MAX_HMAC_LEN];
+  if(!epdb_kms_sha256(blob, blob_len, hash)) {
+    err << clear << "Cannot hash the KMS block for " << username;
+    return -1;
+  }
+  char username_buf[1024];
+  memset(username_buf, 0, sizeof(username_buf));
+  gxsBase64Encode(username.c_str(), username_buf, username.length());
+  block.Clear();
+  block.block_header.FormatHeader();
+  block.block_header.version = STATIC_DATA_BLOCK_VERSION_V2;
+  block.block_header.block_type = DB_AUTH_BLOCK_TYPE_KMS;
+  block.block_header.block_status = DB_AUTH_BLOCK_STATUS_KMS;
+  block.block_header.ciphertext_len = blob_len;
+  block.block_header.block_len = blob_len + sizeof(hash);
+  block.block_header.username_len = strlen(username_buf);
+  block.rsa_ciphertext.Cat(blob, blob_len);
+  block.hmac.Cat(hash, sizeof(hash));
+  block.username = username;
+  block.username_encoded = username_buf;
+  return 0;
+}
+
+int EPDBKmsBlockBlob(const StaticDataBlock &block_in, const unsigned char *&blob, unsigned &blob_len, gxString &err)
+// The blob of a KMS block, after the SHA-256 check. Returns 0 if successful.
+{
+  StaticDataBlock &block = (StaticDataBlock &)block_in;
+  blob = 0;
+  blob_len = 0;
+  MemoryBuffer &b = block.rsa_ciphertext;
+  unsigned char hash[AES_MAX_HMAC_LEN];
+  if(!EPDBBlockIsKMS(block.block_header.block_type) || block.block_header.block_status != DB_AUTH_BLOCK_STATUS_KMS ||
+     b.length() == 0 || b.length() > EPDB_KMS_MAX_BLOB || block.hmac.length() != sizeof(hash) ||
+     !epdb_kms_sha256(b.m_buf(), b.length(), hash) ||
+     CRYPTO_memcmp(hash, block.hmac.m_buf(), sizeof(hash)) != 0) {
+    err << clear << "The KMS block " << block.username << " is damaged";
+    return -1;
+  }
+  blob = (const unsigned char *)b.m_buf();
+  blob_len = b.length();
+  return 0;
 }
 
 static int epdb_rsa_size_ok(unsigned ct_len, gxString &err)
@@ -2770,10 +2849,14 @@ int EPDBRemoveUser(const char *data_file, const MemoryBuffer &keyset, gxUINT32 b
     if(rv == 0) {
       gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead();
       // 11/18/2026: The plain or hybrid block of that kind
+      // 12/27/2026: A KMS block (type 5) by its own type
       while(p && !(p->data.username == username &&
-		   EPDBBlockBaseType(p->data.block_header.block_type) == EPDBBlockBaseType(block_type))) p = p->next;
+		   (EPDBBlockIsKMS(block_type) ? EPDBBlockIsKMS(p->data.block_header.block_type) :
+		    (EPDBBlockBaseType(block_type) != 0 &&
+		     EPDBBlockBaseType(p->data.block_header.block_type) == EPDBBlockBaseType(block_type))))) p = p->next;
       if(!p) {
-	err << clear << "User " << username << " has no " << (block_type == 1 ? "RSA key" : "smart card")
+	err << clear << "User " << username << " has no "
+	    << (EPDBBlockIsKMS(block_type) ? "KMS" : (block_type == 1 ? "RSA key" : "smart card"))
 	    << " access to " << data_file;
 	rv = -1;
       }
@@ -3015,6 +3098,17 @@ static int epdb_rekey_copy(POD *old_pod, POD *new_pod, MemoryBuffer &old_keyset,
     db_auth.static_data = new unsigned char[db_auth.static_data_size];
     for(gxListNode<EPDBRekeyUser> *p = keep.GetHead(); rv == 0 && p; p = p->next) {
       StaticDataBlock blk;
+      if(EPDBBlockIsKMS(p->data.block_type)) { // 12/27/2026: Wrapped again by the key server
+	if(!p->data.kms_wrap ||
+	   p->data.kms_wrap(p->data.kms_ctx, p->data.source, EPDBKeysetID(keyset), EPDBKeysetKey(keyset, EPDB_KEY_MASTER),
+			    blk, err) != 0) {
+	  if(!p->data.kms_wrap) err << clear << "No key server settings for " << p->data.username;
+	  rv = -1;
+	  break;
+	}
+	db_auth.static_block_list.Add(blk);
+	continue;
+      }
       if(epdb_make_block(p->data.block_type, EPDBKeysetKey(keyset, EPDB_KEY_MASTER), p->data.username,
 			 p->data.source, sc, blk, err, EPDBKeysetID(keyset), &p->data.pq_source) != 0) {
 	rv = -1;
@@ -3120,6 +3214,17 @@ int EPDBRekey(const char *data_file, const MemoryBuffer &old_keyset_in, const Me
   if(!new_secret && !keep.GetHead()) {
     err << clear << "The rekey would leave no password and no RSA or smart card user, nothing could open the database";
     return -1;
+  }
+  // 12/27/2026: A KMS block is never the only way in: the password or key
+  // file opens the database when no key server answers
+  if(!new_secret) {
+    for(gxListNode<EPDBRekeyUser> *p = keep.GetHead(); p; p = p->next) {
+      if(EPDBBlockIsKMS(p->data.block_type)) {
+	err << clear << "A KMS block needs the database password or key file as the way in when the key server "
+	    << "cannot answer: keep the password, or drop the KMS blocks too";
+	return -1;
+      }
+    }
   }
   gxString ifile = ReplaceFileExtension(dfile, ".ehx");
   gxString tdfile = ReplaceFileExtension(dfile, ".rekey.ehd");
