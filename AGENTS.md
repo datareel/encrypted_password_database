@@ -189,7 +189,7 @@ rekey that keeps or drops a KMS block are changes under rule 2, and a
 | `gui/` | the wxWidgets GUI; `gui/linux` (makefile_rhel8/9/10), `gui/msvc` (nmake, the Inno Setup installer in `gui/msvc/installer`) |
 | `console/` | `epdb_auth_tool`; `console/linux` (makefiles and the test scripts), `console/msvc` |
 | `src/`, `include/` | the shared code (`db_auth.cpp`, `epdb_core.cpp`, `epdb_journal.cpp`) |
-| `fcrypt/` | the bundled fcrypt, with DataReel 6.4.1 in `fcrypt/3plibs/datareel`; the build compiles these sources directly |
+| `fcrypt/` | the bundled fcrypt, with DataReel 6.4.4 in `fcrypt/3plibs/datareel`; the build compiles these sources directly |
 | `env/` | build settings (`linux.env`, `msvc.env`, `msvc64.env`) |
 | `README*.txt` | release notes, Windows OpenSSL, wxWidgets and Visual Studio setup |
 

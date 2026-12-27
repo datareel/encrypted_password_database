@@ -36,7 +36,10 @@ RELEASE 2026.112: KMS BLOCKS (DRKMS KEY SERVER)
   2026.108 and 2026.111 --rekey drop it without asking. They list it as
   "Unknown" and keep it when they add or remove an RSA or smart card
   user.
-* Bundled fcrypt 2026.112 (KMS key slots).
+* Bundled fcrypt 2026.112 (KMS key slots), with the DataReel C++
+  library 6.4.4 (from 6.4.1): 6.4.4 fixes gxssl.cpp, which did not
+  compile on Windows with OpenSSL, and so the KMS client on Windows.
+  The DataReel file formats are unchanged.
 * Fix (development builds): the RHEL 8 build with the system OpenSSL
   1.1.1k (rhel8) did not compile with the KMS code.
 * The database format is unchanged: 2026.101 and later open 2026.112
