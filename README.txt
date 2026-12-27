@@ -748,6 +748,84 @@ counter by editing the file (the counter cannot be protected without
 the key). A destroyed database cannot be recovered except from your own
 backups.
 
+KMS BLOCKS (DRKMS KEY SERVER)
+-----------------------------
+12/27/2026, in development (not in a release yet). A KMS block lets a
+server open a v2 database with no password on its disk: the drkms key
+server (the DataReel key server) unwraps the database master key for a
+client certificate its policy allows. The block is static auth block
+type 5, named kms:<kek>, and holds a drkms wrapped blob ("DRKW", at most
+1024 bytes) of the master key under the key server's KEK <kek>. The key
+server never sees the database or its records.
+
+  epdb_auth_tool --password-file=pw --add-kms-user=prod/app db.ehd
+  epdb_auth_tool --kms --non-interactive --get-field="My Bank:password" db.ehd
+  epdb_auth_tool --kms=prod/app ...      only the block kms:prod/app
+  epdb_auth_tool --list-users db.ehd     KEK, KEK version and cluster ID,
+                                         read from the block, no server call
+  epdb_auth_tool --password-file=pw --remove-user=kms:prod/app db.ehd
+  rekey input: kms:prod/app=yes or drop-kms:prod/app=yes
+
+--add-kms-user --dry-run asks the key server to wrap the key and writes
+nothing; --remove-user and --rekey take --dry-run as before. --db-info
+counts the KMS blocks, and --list-users --json and --db-info --json
+list them ("kms_slots" and "kms").
+
+Every blob is bound to its database and block by the context
+
+  epdb/2026103 db=<database ID, 32 hex digits> slot=kms:<kek>
+
+which epdb_auth_tool checks against the database before it asks a
+server, so a block copied into another database is refused without a
+server call, and a key server policy can allow EPDB contexts only
+(context epdb/2026103 db=). A rekey gives the database a new ID and
+master key, and the key server wraps the new key with the new context.
+
+Break glass: a KMS block is never the only way into a database.
+--add-kms-user opens the database with its password or --key, a rekey
+that keeps a KMS block refuses drop-password=yes, and a KMS block never
+counts as a user for the last-user checks of --remove-user and --rekey.
+When no key server node answers (exit 8), the password or key file
+still opens the database.
+
+Self-destruct: a key server that refuses (policy, KEK not found,
+disabled) or cannot be reached is not a guess at the database, so --kms
+failures are not counted as failed opens. RSA keys and smart cards are
+counted because they are the user's own credentials; the key server
+decides for itself, and limits its clients with its own rate limits.
+
+The client reads the drkms client config, the same file as drkms-get and
+fcrypt: /etc/drkms/client.conf (%ProgramData%\drkms\client.conf on
+Windows), or --kms-config=file:
+
+  nodes    host:port,host:port   failover order (required)
+  ca       the drkms CA file      (default /etc/drkms/ca.crt)
+  cert     this computer's client certificate (required)
+  key      its key (required; refused if group or others can read it)
+  timeout  seconds per node, 1 to 300 (default 10)
+  pin      host:port SHA256-FINGERPRINT   (optional, repeatable)
+  fips     on or off (default off; on needs --fips or EPDB_FIPS=1)
+
+The connection is mutual TLS 1.3 with the node's host name or IP address
+checked against its certificate. epdb_auth_tool moves to the next node
+after a refused or timed-out connection, a TLS or pin failure, or status
+4 (sealed), 10 (internal error) or 11 (busy); any other refusal (policy,
+not enrolled, KEK not found or disabled, rate limit) stops at once and
+exits 2. Exit 8 means no node could answer. In FIPS mode the TLS
+connection uses only the OpenSSL FIPS provider. The GUI does not open
+or manage KMS blocks yet; it opens a database that has one with the
+password, key file, RSA key or smart card as before.
+
+Upgrade every computer that rekeys first: 2026.108 and 2026.111 --rekey
+drop a KMS block without asking (it is not in their rekey list). They
+list it as "Unknown", keep it when they add or remove an RSA or smart
+card user, and still open the database with the password, key file or
+an RSA or smart card user. console/linux/run_kms_tests.sh tests all of
+this against a local drkms pair it starts itself.
+
+The drkms client is the bundled fcrypt's (fcrypt/src/fckms.cpp, the wire
+format in fcrypt/3plibs/drkms); only epdb_auth_tool links it.
+
 AUTOMATION AND PRODUCTION USE
 -----------------------------
 * --non-interactive (or --batch): never prompt. A missing password,
@@ -773,7 +851,8 @@ AUTOMATION AND PRODUCTION USE
   open the database, 3 database, record or user not found, 4 locked by
   another writer, 5 --check-version found a v1 database, 6 destroyed by
   self-destruct, 7 read or write error (also a read-only database with
-  self-destruct on).
+  self-destruct on), 8 no KMS key server node could answer (KMS BLOCKS
+  above).
 
 Using AWS KMS and Secrets Manager
 

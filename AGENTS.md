@@ -95,8 +95,8 @@ every record or expose them. Follow these rules on every task:
    changes a computer or a database (installers, `rh_install.sh`,
    `--add-record`, `--update-record`, `--delete-record`, `--import`,
    `--merge-from`, `--remove-user`, `--rekey`, `--upgrade-db`,
-   `--rebuild-index`, `--reseal-db`, self-destruct and access log
-   settings), print the command and the computer. In advisory mode the
+   `--rebuild-index`, `--reseal-db`, `--add-kms-user`, self-destruct and
+   access log settings), print the command and the computer. In advisory mode the
    person runs it; otherwise wait for an explicit yes for that one command
    (section 0).
 3. **Back up before changing.** Before any database change, the person
@@ -176,7 +176,11 @@ smartcard_list.sh                          # cards, slots and cert IDs, no PIN
 Exit codes of `epdb_auth_tool`: 0 ok, 1 usage or other error, 2 the
 credential did not open the database, 3 file, record or user not found,
 4 locked by another writer, 5 `--check-version` found v1, 6 destroyed by
-self-destruct, 7 read or write error.
+self-destruct, 7 read or write error, 8 no KMS key server node could
+answer (in development: KMS blocks, `--kms` and `--add-kms-user`, README
+section KMS BLOCKS; `--add-kms-user`, `--remove-user=kms:<kek>` and a
+rekey that keeps or drops a KMS block are changes under rule 2, and a
+`client.conf` key file is a secret under rule 1).
 
 ## 3. Repository layout and building (development work)
 
@@ -202,8 +206,10 @@ Build in a copy of the source, not in the clone you commit from, and stage
 files by name: never commit binaries or `.o` files.
 
 Tests (Linux, after the build, in `console/linux`): `run_cli_tests.sh`,
-`run_journal_tests.sh` (kill -9 crash tests) and `run_smartcard_tests.sh`
-(only with a SoftHSM2 token, rule 7). They make their own test databases
+`run_journal_tests.sh` (kill -9 crash tests), `run_smartcard_tests.sh`
+(only with a SoftHSM2 token, rule 7) and `run_kms_tests.sh [old_build ...]`
+for KMS blocks (it builds drkms from `~/git/drkms` and starts a local
+test pair). They make their own test databases
 under `~/tmp` and never use any other database.
 
 Every release bumps `version.txt`, `version_str` and `release_date` in
