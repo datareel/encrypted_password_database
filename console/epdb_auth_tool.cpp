@@ -45,6 +45,7 @@ using namespace std; // Use unqualified names for Standard C++ library
 #include "fckeymgmt.h"
 #include "fcfips.h" // 11/18/2026: FIPS mode and the OpenSSL library context, as fcrypt
 #include "epdb_core.h"
+#include "db_kms.h" // 12/27/2026: KMS (drkms key server) blocks
 #if defined (__UNIX__)
 #include <unistd.h>
 #else
@@ -154,6 +155,14 @@ gxList<FCNameValue> record_fields;
 FCRekeyInput rekey_in;
 // 10/27/2026: Automation and GUI features from the command line
 int exit_code = 0;              // FC_EXIT_* of the first failure
+// 12/27/2026: KMS (drkms key server) blocks, see db_kms.h
+int use_kms = 0;                // --kms or --kms=<kek>
+gxString kms_kek;               // Only the block kms:<kek>
+gxString kms_config_file;       // --kms-config=file
+gxString kms_used_slot;         // For the access log
+gxString add_kms_kek;           // --add-kms-user=<kek>
+FCKmsConfig kms_config;
+int kms_config_loaded = 0;
 int non_interactive = 0;        // --non-interactive, --batch
 int quiet_mode = 0;             // --quiet
 int json_output = 0;            // --json
@@ -204,6 +213,8 @@ int check_if_file_exists(gxString &fname);
 int check_if_file_exists(char *fname);
 void set_delimiter_arg(const gxString &equal_arg, char &delimiter_char);
 int KeyManagementOps(const gxString &fname, MemoryBuffer &file_key, int is_v2);
+int AddKmsUser(const gxString &fname, MemoryBuffer &file_key, int is_v2); // 12/27/2026
+void AddKmsJSON(const gxString &fname, EPDBInfo &info);
 int ExtraOps(const gxString &fname, MemoryBuffer &file_key, int is_v2);
 int CreateDatabase(gxString &fname, const MemoryBuffer &secret); // 11/24/2026
 int WillWrite(const gxString &fname);
@@ -598,7 +609,40 @@ int main(int argc, char **argv)
     }
   }
 
-  if(use_key_file) {
+  // 12/27/2026: KMS (drkms key server) blocks
+  {
+    int card = 0;
+#ifdef __ENABLE_SMART_CARD__
+    card = use_smartcard;
+#endif
+    if(use_kms && (use_key_file || use_private_rsa_key || use_password || card)) {
+      cerr << "ERROR: --kms cannot be used with a password, key file, RSA key or smart card" << "\n" << flush;
+      return ExitProgram(FC_EXIT_USAGE);
+    }
+    if(!add_kms_kek.is_null() && (use_kms || use_private_rsa_key || card)) {
+      cerr << "ERROR: --add-kms-user needs the database password or key file (--password-file, --password-fd or --key): "
+	   << "a KMS block is added only by someone who can open the database without the key server" << "\n" << flush;
+      return ExitProgram(FC_EXIT_USAGE);
+    }
+    if(use_kms && create_db) {
+      cerr << "ERROR: --create-db needs --password or --key" << "\n" << flush;
+      return ExitProgram(FC_EXIT_USAGE);
+    }
+    if((use_kms && !list_users && !db_stats) || !add_kms_kek.is_null()) {
+      std::string kerr;
+      if(FC_kms_load_config(kms_config_file.c_str(), kms_config, kerr) != FC_KMS_OK) {
+	cerr << "ERROR: " << kerr.c_str() << "\n" << flush;
+	return ExitProgram(FC_EXIT_USAGE);
+      }
+      kms_config_loaded = 1;
+      if(clientcfg->verbose_mode) cerr << "Using the KMS key server settings in " << kms_config.file.c_str() << "\n" << flush;
+    }
+  }
+
+  if(use_kms) {
+    if(clientcfg->verbose_mode) cerr << "Using the KMS key server for decryption" << "\n" << flush;
+  }
+  else if(use_key_file) {
     if(clientcfg->verbose_mode) cerr << "Using key file for decryption" << "\n" << flush;
     aes_file_decrypt_secret.Clear(1);
     aes_file_decrypt_secret = key;
@@ -769,7 +813,10 @@ int main(int argc, char **argv)
 	SetExit(FC_EXIT_IO);
 	ERROR_LEVEL++;
       }
-      else cout << EPDBInfoJSON(fname.c_str(), info).c_str() << "\n" << flush;
+      else {
+	AddKmsJSON(fname, info); // 12/27/2026
+	cout << EPDBInfoJSON(fname.c_str(), info).c_str() << "\n" << flush;
+      }
     }
     else if(list_users) {
       DEBUG_m("No auth list users operation");
@@ -843,6 +890,40 @@ int main(int argc, char **argv)
       if(FC_check_version(fname.c_str(), vi, verr) == 0 && vi.is_v1 && !upgrade_db) {
 	NOTE << FC_v1_warning(fname.c_str(), vi).c_str() << "\n" << flush;
       }
+    }
+
+    if(use_kms) { // 12/27/2026: The key server unwraps the master key
+      gxDatabase *f = OpenEPDB(fname.c_str(), err_string);
+      if(!f) {
+	cerr << "ERROR: " << err_string.c_str() << "\n";
+	ERROR_LEVEL++;
+	ptr = ptr->next;
+	continue;
+      }
+      std::string notes;
+      MemoryBuffer ks;
+      int krv = EPDBKmsOpen(f, kms_config, kms_kek.c_str(), ks, kms_used_slot, err_string, notes);
+      f->Close();
+      delete f;
+      if(!notes.empty()) cerr << notes.c_str() << flush;
+      if(krv != FC_KMS_OK) {
+	cerr << "ERROR: " << err_string.c_str() << "\n" << flush;
+	// A key server that refuses, or cannot be reached, is not a guess at
+	// the database: it is not counted as a failed open (self-destruct)
+	LogEvent(fname, "open", AuthSlotName(), gxString(), 0,
+		 krv == FC_KMS_NO_NODE ? "no KMS node answered" : "KMS did not open the database", 0);
+	if(krv == FC_KMS_NO_NODE) {
+	  cerr << "No KMS node could answer: open the database with its password or key file instead" << "\n" << flush;
+	  SetExit(FC_EXIT_KMS);
+	}
+	else SetExit(krv == EPDB_KMS_NOT_FOUND ? FC_EXIT_NOT_FOUND : (krv == FC_KMS_USAGE ? FC_EXIT_USAGE : FC_EXIT_AUTH));
+	ERROR_LEVEL++;
+	ptr = ptr->next;
+	continue;
+      }
+      file_key = ks;
+      ks.Clear(1);
+      DBStringConfig::crypt_key = file_key;
     }
 
     if(use_private_rsa_key) {
@@ -964,7 +1045,7 @@ int main(int argc, char **argv)
       }
       MemoryBuffer unlocked;
       int aes_error = 0;
-      int uses_block = use_private_rsa_key;
+      int uses_block = use_private_rsa_key || use_kms; // 12/27/2026: KMS
 #ifdef __ENABLE_SMART_CARD__
       if(use_smartcard) uses_block = 1;
 #endif
@@ -1106,6 +1187,15 @@ int main(int argc, char **argv)
       cerr << "Public RSA key for user " << add_username.c_str() << " added to " << ptr->data.c_str()
 	   << (pq_public_file.is_null() ? "" : " (quantum-resistant: RSA key + ML-KEM-1024)") << "\n" << flush;
       CloseEPDB(f); // 10/31/2026: Writes the journaled save
+    }
+
+    if(!add_kms_kek.is_null()) { // 12/27/2026
+      num_operations++;
+      if(AddKmsUser(fname, file_key, is_v2) != 0) {
+	ERROR_LEVEL++;
+	ptr = ptr->next;
+	continue;
+      }
     }
 
  #ifdef __ENABLE_SMART_CARD__
@@ -1342,9 +1432,18 @@ void HelpMessage()
   cout << "          --add-username (Username being added for public RSA key file)" << "\n" << flush;
 #endif // __ENABLE_SMART_CARD__
   cout << "\n" << flush;
+  cout << "KMS (drkms key server) blocks, v2 databases:\n" << flush;
+  cout << "          --kms (Open the database through its KMS block: the drkms key server unwraps the master key)" << "\n" << flush;
+  cout << "          --kms=<kek> (Use only the KMS block kms:<kek>)" << "\n" << flush;
+  cout << "          --kms-config=file (drkms client config, default " << FC_kms_default_config().c_str() << ")" << "\n" << flush;
+  cout << "          --add-kms-user=<kek> (Add the KMS block kms:<kek>; open the database with its password or key file," << "\n" << flush;
+  cout << "                 which stays the way in when no key server answers)" << "\n" << flush;
+  cout << "          --remove-user=kms:<kek> (Remove a KMS block); rekey input kms:<kek>=yes keeps it, drop-kms:<kek>=yes drops it" << "\n" << flush;
+  cout << "          Exit code 8: no KMS node could answer (open the database with the password or key file instead)" << "\n" << flush;
+  cout << "\n" << flush;
   cout << "DB remove user and rekey functions (v2 databases):\n" << flush;
   cout << "          --remove-user=name (Remove the RSA key or smart card access of a user, a backup copy is kept)" << "\n" << flush;
-  cout << "          --remove-user-type=rsa|smartcard (Which access to remove when the user has both)" << "\n" << flush;
+  cout << "          --remove-user-type=rsa|smartcard|kms (Which access to remove when the user has both)" << "\n" << flush;
   cout << "                 Removing a user does not revoke a database key the user already recovered, run --rekey after." << "\n" << flush;
   cout << "                 The last RSA or smart card user can only be removed after opening with the password or key file." << "\n" << flush;
   cout << "          --rekey (New master key: every field is encrypted again and every kept user is rewrapped)" << "\n" << flush;
@@ -1423,7 +1522,8 @@ void HelpMessage()
   cout << "          Errors go to stderr, the requested output to stdout." << "\n" << flush;
   cout << "          Exit codes: 0 ok, 1 usage or other error, 2 the credential did not open the database," << "\n" << flush;
   cout << "          3 file, record or user not found, 4 locked by another writer, 5 --check-version found v1," << "\n" << flush;
-  cout << "          6 destroyed by self-destruct, 7 read or write error (also a read-only file with self-destruct on)" << "\n" << flush;
+  cout << "          6 destroyed by self-destruct, 7 read or write error (also a read-only file with self-destruct on)," << "\n" << flush;
+  cout << "          8 no KMS node could answer (--kms, --add-kms-user, a rekey keeping a KMS block)" << "\n" << flush;
   cout << "\n" << flush;
   cout << "DB format check (no authentication, never uses a smart card):\n" << flush;
   cout << "          --check-version (Report v1 or v2 for each database, exit 1 if any is v1)" << "\n" << flush;
@@ -1432,9 +1532,9 @@ void HelpMessage()
   cout << "          --db-stats (Display database stats and exit)" << "\n" << flush;
 
 #ifdef __ENABLE_SMART_CARD__
-  cout << "          --list-users (List the users with RSA key of Smart Card cert access and exit)" << "\n" << flush;
+  cout << "          --list-users (List the users with RSA key or Smart Card cert access, and the KMS blocks, and exit)" << "\n" << flush;
 #else
-  cout << "          --list-users (List the users with RSA key access and exit)" << "\n" << flush;
+  cout << "          --list-users (List the users with RSA key access, and the KMS blocks, and exit)" << "\n" << flush;
 #endif // __ENABLE_SMART_CARD__
   cout << "\n" << flush;
   cout << "DB format functions:\n" << flush;
@@ -1536,6 +1636,30 @@ int ProcessDashDashArg(gxString &arg)
 
   if(arg == "list-users" ) {
     list_users = 1;
+    has_valid_args = 1;
+  }
+
+  // 12/27/2026: KMS (drkms key server) blocks
+  if(arg == "kms" || arg == "add-kms-user") {
+    if((arg == "add-kms-user" && equal_arg.is_null()) ||
+       (!equal_arg.is_null() && !FC_kms_valid_kek(equal_arg.c_str()))) {
+      cerr << "ERROR: --" << arg.c_str() << (arg == "kms" ? "=<kek>" : "=<kek>")
+	   << " needs a drkms KEK name (1 to 128 of a-z 0-9 / _ . -)" << "\n" << flush;
+      return 0;
+    }
+    if(arg == "kms") {
+      kms_kek = equal_arg;
+      use_kms = 1;
+    }
+    else add_kms_kek = equal_arg;
+    has_valid_args = 1;
+  }
+  if(arg == "kms-config") {
+    if(equal_arg.is_null()) {
+      cerr << "ERROR: --kms-config missing file name: --kms-config=/etc/drkms/client.conf" << "\n" << flush;
+      return 0;
+    }
+    kms_config_file = equal_arg;
     has_valid_args = 1;
   }
 
@@ -1967,6 +2091,7 @@ int ProcessDashDashArg(gxString &arg)
     }
     remove_username = equal_arg;
     remove_user = 1;
+    if(remove_username.Find("kms:") == 0) remove_user_type = DB_AUTH_BLOCK_TYPE_KMS; // 12/27/2026
     has_valid_args = 1;
   }
   if(arg == "remove-user-type") {
@@ -1974,8 +2099,9 @@ int ProcessDashDashArg(gxString &arg)
     t.ToLower();
     if(t == "rsa") remove_user_type = 1;
     else if(t == "smartcard") remove_user_type = 2;
+    else if(t == "kms") remove_user_type = DB_AUTH_BLOCK_TYPE_KMS; // 12/27/2026
     else {
-      cerr << "ERROR: --remove-user-type must be rsa or smartcard" << "\n" << flush;
+      cerr << "ERROR: --remove-user-type must be rsa, smartcard or kms" << "\n" << flush;
       return 0;
     }
     has_valid_args = 1;
@@ -2362,6 +2488,7 @@ int ConsoleIsInteractive()
 // ----------------------------------------------------------- //
 static const char *AuthName()
 {
+  if(use_kms) return "kms"; // 12/27/2026
   if(use_private_rsa_key) return "rsa-key";
 #ifdef __ENABLE_SMART_CARD__
   if(use_smartcard) return "smartcard";
@@ -2378,6 +2505,7 @@ static int AuthCode()
 
 static gxString AuthSlotName()
 {
+  if(use_kms) return kms_used_slot; // 12/27/2026
   if(use_private_rsa_key) return rsa_key_username;
 #ifdef __ENABLE_SMART_CARD__
   if(use_smartcard) return smartcard_username;
@@ -2551,7 +2679,7 @@ EPDBWriterLockHold::~EPDBWriterLockHold()
 int WillWrite(const gxString &fname)
 // Returns 1 if this run may change the file, so it takes the lock
 {
-  if(record_op || remove_user || rekey || upgrade_db || reseal_db || add_rsa_key || import_db || rebuild_index ||
+  if(record_op || remove_user || rekey || upgrade_db || reseal_db || add_rsa_key || !add_kms_kek.is_null() || import_db || rebuild_index ||
      !merge_from.is_null() || access_log_in_file >= 0 || self_destruct >= 0 || self_destruct_attempts) return 1;
   if(column_name_args.GetHead() || reset_column_names) return 1; // 11/24/2026
 #ifdef __ENABLE_SMART_CARD__
@@ -2624,6 +2752,13 @@ static void ListLoadedUsers(const gxString &fname, gxList<FCRekeySlot> &users)
   if(db_auth.LoadStaticDataBlocks() == 0) {
     for(gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead(); p; p = p->next) {
       gxUINT32 base = EPDBBlockBaseType(p->data.block_header.block_type); // 11/18/2026: Plain or hybrid
+      if(EPDBBlockIsKMS(p->data.block_header.block_type)) { // 12/27/2026: kms:<kek>, never a user
+	FCRekeySlot r;
+	r.type = FC_SLOT_KMS;
+	r.username = p->data.username;
+	users.Add(r);
+	continue;
+      }
       if(!base) continue;
       FCRekeySlot r;
       r.type = (base == 1) ? FC_SLOT_RSA : FC_SLOT_SMARTCARD;
@@ -2818,15 +2953,64 @@ static int RemoveUser(const gxString &fname, MemoryBuffer &file_key)
 {
   gxList<FCRekeySlot> users;
   ListLoadedUsers(fname, users);
-  int has_rsa = 0, has_sc = 0, count = 0;
+  int has_rsa = 0, has_sc = 0, has_kms = 0, count = 0;
   for(gxListNode<FCRekeySlot> *p = users.GetHead(); p; p = p->next) {
+    if(p->data.type == FC_SLOT_KMS) { // 12/27/2026: Never a user
+      if(p->data.username == remove_username) has_kms = 1;
+      continue;
+    }
     count++;
     if(p->data.username == remove_username) {
       if(p->data.type == FC_SLOT_RSA) has_rsa = 1;
       else has_sc = 1;
     }
   }
+  if(remove_user_type == DB_AUTH_BLOCK_TYPE_KMS) { // 12/27/2026: --remove-user=kms:<kek>
+    gxString name = remove_username;
+    if(name.Find("kms:") != 0) {
+      name.Clear();
+      name << "kms:" << remove_username;
+    }
+    int found = 0;
+    for(gxListNode<FCRekeySlot> *p = users.GetHead(); p; p = p->next) {
+      if(p->data.type == FC_SLOT_KMS && p->data.username == name) found = 1;
+    }
+    if(!found) {
+      cerr << "ERROR: " << fname.c_str() << " has no KMS block " << name.c_str() << "\n" << flush;
+      SetExit(FC_EXIT_NOT_FOUND);
+      return -1;
+    }
+    int keep_backup = !SelfDestructOn(fname);
+    gxString backup, err;
+    if(EPDBRemoveUser(fname.c_str(), file_key, DB_AUTH_BLOCK_TYPE_KMS, name, keep_backup, backup, err, dry_run) != 0) {
+      cerr << "ERROR: The database was not changed: " << err.c_str() << "\n" << flush;
+      SetExit(FC_EXIT_NOT_FOUND);
+      LogEvent(fname, "remove-user", name, gxString(), 0, "not changed", &file_key);
+      return -1;
+    }
+    if(dry_run) {
+      NOTE << "Dry run: removing the KMS block " << name.c_str() << " would work, " << fname.c_str() << " was not changed" << "\n" << flush;
+      return 0;
+    }
+    NOTE << "Removed the KMS block " << name.c_str() << " from " << fname.c_str() << "\n" << flush;
+    if(keep_backup) {
+      cerr << "The original database was saved to " << backup.c_str() << " and " << ReplaceFileExtension(backup, ".ehx").c_str()
+	   << ", delete them when you no longer need them, the key server can still open them" << "\n" << flush;
+    }
+    else {
+      cerr << "No backup copy was kept because self-destruct is on" << "\n" << flush;
+    }
+    cerr << "NOTE: Removing a KMS block does not revoke a database key already unwrapped. Run epdb_auth_tool --rekey "
+	 << "to give the database a new master key, or disable the KEK's policy on the key server." << "\n" << flush;
+    LogEvent(fname, "remove-user", name, gxString(), 1, 0, &file_key);
+    return 0;
+  }
   if(!has_rsa && !has_sc) {
+    if(has_kms) {
+      cerr << "ERROR: " << remove_username.c_str() << " is a KMS block, remove it with --remove-user=" << remove_username.c_str()
+	   << " or --remove-user-type=kms" << "\n" << flush;
+      return -1;
+    }
     cerr << "ERROR: User " << remove_username.c_str() << " has no RSA key or smart card access to " << fname.c_str() << "\n" << flush;
     SetExit(FC_EXIT_NOT_FOUND);
     return -1;
@@ -2899,7 +3083,22 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
     return -1;
   }
   // 11/18/2026: Hybrid (quantum-resistant) users, checked before anything is written
+  // 12/27/2026: Kept KMS blocks are wrapped again by the key server
+  int kms_kept = 0;
+  for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) if(p->data.type == FC_SLOT_KMS) kms_kept++;
+  if(kms_kept && !kms_config_loaded) {
+    std::string kerr;
+    if(FC_kms_load_config(kms_config_file.c_str(), kms_config, kerr) != FC_KMS_OK) {
+      cerr << "ERROR: " << kerr.c_str() << ", nothing was changed" << "\n" << flush;
+      SetExit(FC_EXIT_USAGE);
+      return -1;
+    }
+    kms_config_loaded = 1;
+  }
+  EPDBKmsRekeyCtx kms_ctx;
+  kms_ctx.c = &kms_config;
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
+    if(p->data.type == FC_SLOT_KMS) continue;
     // A hybrid user is never silently made RSA-only or card-only
     if(p->data.hybrid && p->data.pq_source.is_null()) {
       cerr << "ERROR: User " << p->data.username.c_str() << " is a quantum-resistant user, keep it with "
@@ -2970,6 +3169,14 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
     u.block_type = (p->data.type == FC_SLOT_RSA) ? 1 : 2;
     u.username = p->data.username;
     u.source = p->data.source;
+    if(p->data.type == FC_SLOT_KMS) { // 12/27/2026
+      std::string kek;
+      FC_kms_kek_from_slot_name(p->data.username.c_str(), kek);
+      u.block_type = DB_AUTH_BLOCK_TYPE_KMS;
+      u.source = kek.c_str();
+      u.kms_wrap = EPDBKmsRekeyWrap;
+      u.kms_ctx = &kms_ctx;
+    }
     u.pq_source = p->data.pq_source; // 11/18/2026: Hybrid users
     users.Add(u);
   }
@@ -2991,6 +3198,7 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
   rv = EPDBRekey(fname.c_str(), file_key, pw_action == FC_REKEY_PW_NONE ? 0 : &new_secret, users, scp,
 		 keep_backup, new_keyset, backup, err, dry_run);
   new_secret.Clear(1);
+  if(!kms_ctx.notes.empty()) cerr << kms_ctx.notes.c_str() << flush;
   if(rv != 0) {
     cerr << "ERROR: Rekey of " << fname.c_str() << " failed, the database was not changed: " << err.c_str() << "\n" << flush;
     if(pw_action == FC_REKEY_PW_GENERATE) {
@@ -2999,6 +3207,9 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
     }
     LogEvent(fname, "rekey", AuthSlotName(), gxString(), 0, "not changed", &file_key);
     OPENSSL_cleanse(old_lk, sizeof(old_lk));
+    // 12/27/2026: The key server could not be reached (8) or refused (2)
+    if(kms_ctx.rv == FC_KMS_NO_NODE) SetExit(FC_EXIT_KMS);
+    else if(kms_ctx.rv == FC_KMS_REFUSED) SetExit(FC_EXIT_AUTH);
     SetExit(FC_EXIT_USAGE);
     return -1;
   }
@@ -3011,7 +3222,8 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
   }
   NOTE << "Rekeyed " << fname.c_str() << ": new master key, every field encrypted again" << "\n" << flush;
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
-    NOTE << "  kept " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card") << " user " << p->data.username.c_str() << "\n" << flush;
+    if(p->data.type == FC_SLOT_KMS) NOTE << "  kept KMS block " << p->data.username.c_str() << " (wrapped again by the key server)" << "\n" << flush;
+    else NOTE << "  kept " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card") << " user " << p->data.username.c_str() << "\n" << flush;
   }
   if(pw_action == FC_REKEY_PW_KEEP) NOTE << "  the database password is the same (the master key is new: it is derived from the password with a new salt)" << "\n" << flush;
   if(pw_action == FC_REKEY_PW_NEW) NOTE << "  the database has the new password" << "\n" << flush;
@@ -3412,6 +3624,7 @@ static int DatabaseInfo(const gxString &fname, MemoryBuffer &file_key)
     return -1;
   }
   if(json_output) {
+    AddKmsJSON(fname, info); // 12/27/2026
     cout << EPDBInfoJSON(fname.c_str(), info).c_str() << "\n" << flush;
     return 0;
   }
@@ -3440,7 +3653,7 @@ static int DatabaseInfo(const gxString &fname, MemoryBuffer &file_key)
   else cout << "could not be checked";
   cout << "\n";
   cout << "RSA key users: " << info.rsa_users << ", smart card users: " << info.smartcard_users
-       << ", quantum-resistant (+ ML-KEM-1024): " << info.pq_users << "\n";
+       << ", quantum-resistant (+ ML-KEM-1024): " << info.pq_users << ", KMS blocks: " << info.kms_slots << "\n";
   for(gxListNode<gxString> *p = info.users.GetHead(); p; p = p->next) cout << "  " << p->data.c_str() << "\n";
   cout << flush;
   return 0;
@@ -3764,6 +3977,82 @@ int ExtraOps(const gxString &fname, MemoryBuffer &file_key, int is_v2)
     if(ListRecordsJSON(fname, file_key, &db_find_key_name, db_find_all) != 0) return -1;
   }
   return n;
+}
+
+void AddKmsJSON(const gxString &fname, EPDBInfo &info)
+// 12/27/2026: The KEK, KEK version and cluster of each KMS block, from the
+// blob header (no server call), for --list-users --json and --db-info --json
+{
+  gxString err;
+  gxDatabase *f = OpenEPDB(fname.c_str(), err);
+  if(!f) return;
+  DatabaseUserAuth db_auth;
+  db_auth.f = f;
+  if(db_auth.LoadStaticDataBlocks() == 0) {
+    for(gxListNode<StaticDataBlock> *p = db_auth.static_block_list.GetHead(); p; p = p->next) {
+      if(!EPDBBlockIsKMS(p->data.block_header.block_type)) continue;
+      FCKmsBlobInfo bi;
+      gxString j;
+      j << "{\"username\": " << FC_json_string(p->data.username) << ", \"access\": \"KMS\"";
+      if(EPDBKmsBlockInfo(p->data, bi) == 0) {
+	j << ", \"kek\": " << FC_json_string(gxString(bi.kek.c_str())) << ", \"kek_version\": " << bi.kek_version
+	  << ", \"cluster_id\": \"" << bi.cluster_id.c_str() << "\"";
+      }
+      else j << ", \"error\": \"bad KMS block\"";
+      j << "}";
+      info.kms_json.Add(j);
+    }
+  }
+  f->Close();
+  delete f;
+}
+
+int AddKmsUser(const gxString &fname, MemoryBuffer &file_key, int is_v2)
+// 12/27/2026: --add-kms-user=<kek>, the key server wraps the master key.
+// The database was opened with its password or key file, which stays the
+// way in when no key server answers. Returns 0 if successful.
+{
+  if(!is_v2) {
+    cerr << "ERROR: " << fname.c_str() << " is a v1 database, a KMS block needs a v2 database: "
+	 << "epdb_auth_tool --upgrade-db " << fname.c_str() << "\n" << flush;
+    SetExit(FC_EXIT_USAGE);
+    return -1;
+  }
+  gxString name;
+  name << "kms:" << add_kms_kek;
+  NOTE << "Adding the KMS block " << name.c_str() << " to " << fname.c_str() << "\n" << flush;
+  gxString oerr;
+  gxDatabase *f = OpenEPDB(fname.c_str(), oerr, dry_run ? gxDBASE_READONLY : gxDBASE_READWRITE);
+  if(!f) {
+    cerr << "ERROR: " << oerr.c_str() << "\n" << flush;
+    SetExit(FC_EXIT_IO);
+    return -1;
+  }
+  gxString err;
+  std::string notes;
+  int rv = EPDBKmsAdd(f, file_key, kms_config, add_kms_kek.c_str(), dry_run, err, notes);
+  if(dry_run) {
+    f->Close();
+    delete f;
+  }
+  else CloseEPDB(f); // Writes the journaled save
+  if(!notes.empty()) cerr << notes.c_str() << flush;
+  if(rv != FC_KMS_OK) {
+    cerr << "ERROR: Cannot add the KMS block " << name.c_str() << ", the database was not changed: " << err.c_str() << "\n" << flush;
+    if(rv == FC_KMS_NO_NODE) SetExit(FC_EXIT_KMS);
+    else if(rv == FC_KMS_REFUSED) SetExit(FC_EXIT_AUTH);
+    else SetExit(FC_EXIT_USAGE);
+    LogEvent(fname, "add-user", name, gxString(), 0, "not changed", &file_key);
+    return -1;
+  }
+  if(dry_run) {
+    NOTE << "Dry run: the key server wrapped the key for " << name.c_str() << ", " << fname.c_str() << " was not changed" << "\n" << flush;
+    return 0;
+  }
+  NOTE << "Added the KMS block " << name.c_str() << " to " << fname.c_str()
+       << ": the database also opens with --kms, the password or key file still opens it" << "\n" << flush;
+  LogEvent(fname, "add-user", name, gxString(), 1, 0, &file_key);
+  return 0;
 }
 
 int KeyManagementOps(const gxString &fname, MemoryBuffer &file_key, int is_v2)

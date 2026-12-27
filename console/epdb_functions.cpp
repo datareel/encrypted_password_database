@@ -41,6 +41,7 @@ using namespace std; // Use unqualified names for Standard C++ library
 
 #include "epdb_functions.h"
 #include "epdb_journal.h"
+#include "db_kms.h" // 12/27/2026: KMS block details for --list-users
 #include <ctype.h>
 
 #if defined (__UNIX__)
@@ -423,7 +424,14 @@ int ListUsers(const char *fname)
     while(list_ptr) {
       // 11/18/2026: Hybrid users; each block is named on its own
       gxString access_type = EPDBBlockTypeName(list_ptr->data.block_header.block_type);
-      cout << "Username: " << list_ptr->data.username.c_str() << " Access: " << access_type.c_str() << "\n" << flush;
+      cout << "Username: " << list_ptr->data.username.c_str() << " Access: " << access_type.c_str();
+      if(EPDBBlockIsKMS(list_ptr->data.block_header.block_type)) { // 12/27/2026: From the blob header, no server call
+	FCKmsBlobInfo bi;
+	if(EPDBKmsBlockInfo(list_ptr->data, bi) == 0)
+	  cout << " (KEK " << bi.kek.c_str() << " version " << bi.kek_version << ", cluster " << bi.cluster_id.c_str() << ")";
+	else cout << " (bad KMS block)";
+      }
+      cout << "\n" << flush;
       list_ptr = list_ptr->next;
     }
   }
