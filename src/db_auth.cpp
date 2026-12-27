@@ -324,10 +324,15 @@ static int epdb_kms_sha256(const void *d, unsigned n, unsigned char hash[AES_MAX
 // SHA-256 from the library context of this build (the FIPS provider in
 // FIPS mode), as the other digests here
 {
-  EVP_MD *md = EVP_MD_fetch(AES_get_libctx(), "SHA256", 0);
   unsigned len = 0;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+  EVP_MD *md = EVP_MD_fetch(AES_get_libctx(), "SHA256", 0);
   int ok = md && EVP_Digest(d, n, hash, &len, md, 0) == 1 && len == AES_MAX_HMAC_LEN;
   if(md) EVP_MD_free(md);
+#else
+  // 12/27/2026: OpenSSL 1.1.1 (the RHEL 8 rhel8 build, FIPS mode follows the host)
+  int ok = EVP_Digest(d, n, hash, &len, EVP_sha256(), 0) == 1 && len == AES_MAX_HMAC_LEN;
+#endif
   return ok;
 }
 
