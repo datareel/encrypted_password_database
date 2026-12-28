@@ -1,6 +1,6 @@
 Encrypted Password Database
 
-Release 2026.112
+Release 2026.112 alpha 1 (2026.111 is the stable production release)
 
 Supports Windows 11, Windows Server 2022 and Windows Server 2025 (64-bit)
 Supports Windows 10 version 1903 or later and Windows 11 (32-bit, legacy)
@@ -13,6 +13,12 @@ management.
 
 RELEASE 2026.112: KMS BLOCKS (DRKMS KEY SERVER)
 -----------------------------------------------
+2026.112 alpha 1 (12/28/2026) is the alpha release of the next EPDB
+version, which adds the drkms key server features (KMS blocks), for
+testing with the drkms 2026.112 alpha 1 key server. 2026.111 is the
+stable production release: do not use 2026.112 alpha 1 on databases
+that hold real passwords.
+
 * KMS blocks (KMS BLOCKS below): a database can hold blocks named
   kms:<kek>, one per key-encryption key of the DataReel drkms key
   server, and a server or desktop opens it through the key server with
