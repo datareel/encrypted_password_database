@@ -129,7 +129,14 @@ int EPDBGuiKmsLoadConfig(const wxString &file, FCKmsConfig &c, wxString &err)
   std::string e;
   wxString f = EPDBExpandPath(file);
   f.Trim().Trim(false);
-  if(FC_kms_load_config(f.IsEmpty() ? "" : (const char *)f.utf8_str(), c, e) != FC_KMS_OK) {
+#if defined (__WIN32__)
+  // 12/27/2026: fcrypt opens files with the ANSI code page on Windows
+  wxCharBuffer fb = f.mb_str(wxConvLibc);
+#else
+  wxCharBuffer fb = f.utf8_str();
+#endif
+  if(FC_kms_load_config(f.IsEmpty() ? "" : (const char *)fb, c, e) != FC_KMS_OK ||
+     FC_kms_check_mode(c, e) != FC_KMS_OK) {
     err = "The key server settings cannot be used (epdb_auth_tool exit code 1):\n" + wxString::FromUTF8(e.c_str());
     return -1;
   }

@@ -274,6 +274,13 @@ kmsopens k1 client.conf; check $? "--kms opens the database through the key serv
 kmsopens k1 client.conf prod/app; check $? "--kms=prod/app"
 expect 3 "--kms=prod/none: no such KMS block (exit 3)" ${TOOL} --kms=prod/none --kms-config=client.conf --non-interactive --db-list k1.ehd
 pwopens k1; check $? "the password still opens the database"
+# 12/27/2026: client.conf saved with a UTF-8 byte order mark (Notepad)
+printf '\xef\xbb\xbf' > bom.conf; cat client.conf >> bom.conf
+kmsopens k1 bom.conf; check $? "--kms with a client.conf that starts with a UTF-8 byte order mark"
+if [ ${FIPS} = 0 ]; then
+    # 12/27/2026: a local settings error is exit 1, not a refusal (2)
+    expect 1 "--kms with client.conf fips on outside FIPS mode is a usage error (exit 1)" ${TOOL} --kms --kms-config=fipson.conf --non-interactive --db-list k1.ehd
+fi
 expect 1 "--add-kms-user twice is refused" ${TOOL} ${A} --kms-config=client.conf --add-kms-user=prod/app k1.ehd
 grep -q "already has the KMS block" err.txt; check $? "and says the block exists"
 expect 3 "--kms on a database with no KMS block (exit 3)" ${TOOL} --kms --kms-config=client.conf --non-interactive --db-list c0.ehd
