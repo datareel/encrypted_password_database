@@ -137,7 +137,7 @@ int EPDBGuiKmsLoadConfig(const wxString &file, FCKmsConfig &c, wxString &err)
 #endif
   if(FC_kms_load_config(f.IsEmpty() ? "" : (const char *)fb, c, e) != FC_KMS_OK ||
      FC_kms_check_mode(c, e) != FC_KMS_OK) {
-    err = "The key server settings cannot be used (epdb_auth_tool exit code 1):\n" + wxString::FromUTF8(e.c_str());
+    err = "The key server settings cannot be used. Check the client config (client.conf):\n" + wxString::FromUTF8(e.c_str()); // 12/28/2026: plain words
     return -1;
   }
   return 0;
@@ -234,33 +234,42 @@ int EPDBGuiKmsWrap(wxWindow *parent, const FCKmsConfig &c, const std::string &ke
 
 wxString EPDBGuiKmsErrorText(int rv, const gxString &err, int opening)
 {
+  // 12/28/2026: plain words first; the code (the same as epdb_auth_tool's
+  // exit code) is only a detail at the end, for support
   wxString s;
+  int code = 1;
   switch(rv) {
     case -1:
       s = opening ? "Cancelled. The key server's answer, if one comes, is not used." :
 	"Cancelled. The database was not changed.";
       return s;
     case FC_KMS_NO_NODE:
-      s = "No key server node could answer (epdb_auth_tool exit code 8).";
-      if(opening) s << " Open the database with its password or key file instead.";
+      code = 8;
+      s = "No key server could be reached. Check the client config (client.conf) and the network.";
+      if(opening) s << " You can open the database with its password or key file instead.";
       else s << " The database was not changed.";
       break;
     case FC_KMS_REFUSED:
-      if(opening) s = "The key server did not open the database (epdb_auth_tool exit code 2): it refused, "
-		    "or the key it gave does not open this database. A key server refusal is not counted "
-		    "as a failed open.";
-      else s = "The key server refused to wrap the database key (epdb_auth_tool exit code 2). "
-	     "The database was not changed.";
+      code = 2;
+      if(opening) s = "The key server did not open the database. It refused this computer, or the key it "
+		    "gave does not open this database. Ask the key server administrator to check that this "
+		    "computer may use the KMS block. A key server refusal is not counted as a failed open.";
+      else s = "The key server refused to wrap the database key. Ask the key server administrator to check "
+	     "that this computer may use the KEK. The database was not changed.";
       break;
     case EPDB_KMS_NOT_FOUND:
-      if(opening) s = "The database has no such KMS block (epdb_auth_tool exit code 3).";
-      else s = "The database already has this KMS block (epdb_auth_tool exit code 3). Remove it first.";
+      code = 3;
+      if(opening) s = "The database has no KMS block for this key server. Choose another KMS block, or open "
+		    "the database with its password or key file.";
+      else s = "The database already has this KMS block. Remove it first.";
       break;
     default:
-      s = "The key server settings, the KEK name or the KMS block cannot be used (epdb_auth_tool exit code 1).";
+      s = "The key server settings, the KEK name or the KMS block cannot be used. Check the client config "
+	"(client.conf) and the KEK name.";
       break;
   }
   if(!err.is_null()) s << "\n\n" << wxString::FromUTF8(err.c_str());
+  s << "\n\n(Error code " << code << ")";
   return s;
 }
 // ----------------------------------------------------------- //

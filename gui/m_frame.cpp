@@ -794,7 +794,7 @@ void MainFrame::AddKmsBlock(CryptDBDocument *child_frame)
   int has = EPDBKmsHasBlock(f, add_user_panel->kms_kek.c_str(), err);
   if(has != 0) {
     if(has > 0) sbuf << clear << "The database already has the KMS block " << name
-		     << " (epdb_auth_tool exit code 3). Remove it first.";
+		     << ". Remove it first."; // 12/28/2026: plain words
     else sbuf << clear << "ERROR: " << err;
     ProgramError->Message(sbuf.c_str());
     return;

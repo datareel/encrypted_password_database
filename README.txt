@@ -42,6 +42,13 @@ RELEASE 2026.112: KMS BLOCKS (DRKMS KEY SERVER)
   The DataReel file formats are unchanged.
 * Fix (development builds): the RHEL 8 build with the system OpenSSL
   1.1.1k (rhel8) did not compile with the KMS code.
+* The GUI's key server errors are in plain words ("No key server could
+  be reached. Check the client config (client.conf) and the network."),
+  with the error code (the epdb_auth_tool exit code) only at the end.
+* Fix: a --rekey that kept RSA key or smart card users did not list them
+  in its report (only the kept KMS blocks were listed).
+* The drkms key server's default ports are 52073 (unlock) and 52074
+  (replication between its nodes); the client.conf examples use 52073.
 * The database format is unchanged: 2026.101 and later open 2026.112
   databases, and 2026.104 to 2026.112 open each other's databases with a
   password, key file, RSA key or smart card.

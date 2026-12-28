@@ -3225,8 +3225,14 @@ static int RekeyDatabase(const gxString &fname, MemoryBuffer &file_key)
   }
   NOTE << "Rekeyed " << fname.c_str() << ": new master key, every field encrypted again" << "\n" << flush;
   for(gxListNode<FCRekeySlot> *p = keep.GetHead(); p; p = p->next) {
-    if(p->data.type == FC_SLOT_KMS) NOTE << "  kept KMS block " << p->data.username.c_str() << " (wrapped again by the key server)" << "\n" << flush;
-    else NOTE << "  kept " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card") << " user " << p->data.username.c_str() << "\n" << flush;
+    // 12/28/2026: braces, NOTE is an if() macro; without them the else
+    // went with NOTE's if and kept RSA and smart card users were not listed
+    if(p->data.type == FC_SLOT_KMS) {
+      NOTE << "  kept KMS block " << p->data.username.c_str() << " (wrapped again by the key server)" << "\n" << flush;
+    }
+    else {
+      NOTE << "  kept " << (p->data.type == FC_SLOT_RSA ? "RSA key" : "smart card") << " user " << p->data.username.c_str() << "\n" << flush;
+    }
   }
   if(pw_action == FC_REKEY_PW_KEEP) NOTE << "  the database password is the same (the master key is new: it is derived from the password with a new salt)" << "\n" << flush;
   if(pw_action == FC_REKEY_PW_NEW) NOTE << "  the database has the new password" << "\n" << flush;

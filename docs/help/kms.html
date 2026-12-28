@@ -23,12 +23,12 @@ A KMS block lets a server or desktop open a database with no password on its dis
 <h4>The client config (client.conf)</h4>
 The program reads the same client config as drkms-get and fcrypt: /etc/drkms/client.conf on Linux, %ProgramData%\drkms\client.conf on Windows, or another file you choose. Its key file is a private key: it must be readable only by the user or service account that opens the database.
 <pre>
-nodes    kms1.example.com:7443,kms2.example.com:7443   (failover order, required)
+nodes    kms1.example.com:52073,kms2.example.com:52073   (failover order, required)
 ca       /etc/drkms/ca.crt                              (the drkms CA, this is the default)
 cert     /etc/drkms/client.crt                          (this computer's client certificate, required)
 key      /etc/drkms/client.key                          (its key, required; refused if group or others can read it)
 timeout  10                                             (seconds per node, 1 to 300)
-pin      kms1.example.com:7443 SHA256-FINGERPRINT       (optional, repeatable)
+pin      kms1.example.com:52073 SHA256-FINGERPRINT       (optional, repeatable)
 fips     off                                            (on needs --fips or EPDB_FIPS=1)
 </pre>
 The next node is tried after a refused or timed-out connection, a TLS or pin failure, or a sealed or busy node. A policy refusal, a client that is not enrolled, an unknown or disabled KEK, or a rate limit stops at once with exit 2: it is not sidestepped by asking another node. The connection is mutual TLS 1.3 with the node's host name checked against its certificate; in FIPS mode it uses only the OpenSSL FIPS provider.

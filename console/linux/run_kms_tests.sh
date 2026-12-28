@@ -366,6 +366,7 @@ expect 0 "--rekey --dry-run with kms:prod/app=yes" ${TOOL} ${A} --kms-config=cli
 [ "$(dbsum g1)" = "${b}" ]; check $? "the dry run did not change the database"
 expect 0 "--rekey with kms:prod/app=yes" ${TOOL} ${A} --kms-config=client.conf --rekey --rekey-file=ri_keep.txt g1.ehd
 grep -q "kept KMS block kms:prod/app" err.txt out.txt; check $? "the rekey reports the kept KMS block"
+grep -q "kept RSA key user alice" err.txt out.txt; check $? "the rekey reports the kept RSA key user (12/28/2026)"
 newid=$(dbid g1)
 [ "${oldid}" != "${newid}" ] && [ -n "${newid}" ]; check $? "the rekey gave the database a new ID"
 kmsopens g1 client.conf; check $? "--kms opens the rekeyed database (blob bound to the new ID)"

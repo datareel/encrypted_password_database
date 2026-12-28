@@ -74,7 +74,7 @@ int EPDBGuiKmsOpen(wxWindow *parent, const wxString &db_path, const FCKmsConfig 
 int EPDBGuiKmsWrap(wxWindow *parent, const FCKmsConfig &c, const std::string &kek, const MemoryBuffer &keyset,
 		   StaticDataBlock &block, gxString &err, std::string &notes);
 
-// The plain words for a result, with the epdb_auth_tool exit code
+// The plain words for a result; the epdb_auth_tool exit code only as a detail at the end
 wxString EPDBGuiKmsErrorText(int rv, const gxString &err, int opening);
 
 #endif // __KMS_GUI_HPP__
